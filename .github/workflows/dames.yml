@@ -133,6 +133,29 @@ jobs:
           name: dames-captures-android-api${{ matrix.api }}
           path: captures/
 
+  # Copie les captures des émulateurs sur une branche jetable, pour les relire à l'œil, même en cas d'échec.
+  apercus:
+    needs: [apk, emulateur]
+    if: always() && needs.apk.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          pattern: dames-captures-android-api*
+          path: apercus
+      - name: Remplacer la branche des aperçus
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd apercus 2>/dev/null || exit 0
+          git init -q -b apercus
+          git add -A
+          git -c user.name="apercus" -c user.email="noreply@github.com" commit -qm "Captures de la compilation ${{ github.run_number }}" || exit 0
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apercus
+
   # Ne publie dans les versions du dépôt (privé) qu'un APK qui a réussi les tests sur tous les émulateurs.
   livraison:
     needs: [apk, emulateur]
