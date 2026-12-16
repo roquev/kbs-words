@@ -375,7 +375,7 @@ BOARDS = [
     ("LAPIS", dict(light=nacre, dark=lapis, frame=lapis, joint=True)),
     ("RUBIS", dict(light=leather(rgb(232, 213, 176)), dark=velvet(rgb(128, 14, 30)),
                    frame=velvet(rgb(70, 6, 18), 0.5), joint=True, gloss=0.6)),
-    ("HERITAGE", dict(light=wood(rgb(214, 152, 76), rgb(238, 184, 104), rgb(168, 104, 42), 7, 0.9), dark=wood(rgb(48, 27, 17), rgb(78, 44, 24), rgb(18, 9, 5), 9),
+    ("HERITAGE", dict(light=leather(rgb(214, 156, 84), 11, 0.14), dark=wood(rgb(48, 27, 17), rgb(78, 44, 24), rgb(18, 9, 5), 9),
                       frame=wood(rgb(34, 20, 14), rgb(52, 30, 18), rgb(14, 8, 5), 10),
                       directional=True, ornament="kita")),
     ("DIAMANT", dict(light=metal(rgb(172, 190, 210), rgb(214, 228, 242), rgb(250, 253, 255)),

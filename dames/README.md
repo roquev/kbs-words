@@ -11,7 +11,8 @@ Application Android de dames, entièrement hors connexion. Une création origina
 - Toucher ou glisser-déposer, rafles pas à pas, sauvegarde automatique et reprise.
 - Académie (leçons interactives), 134 défis tactiques, tournois (élimination ou groupes, IA comprises).
 - Analyseur, bibliothèque, relecture, reprise d'une position en partie d'étude.
-- Profils, statistiques, 11 trophées, classement local, 5 thèmes, sauvegarde et restauration.
+- 10 plateaux et 5 modèles de pions au choix, images originales calculées par `tools/make_boards.py`.
+- Profils, statistiques, 11 trophées, classement local, 5 thèmes de couleurs, sauvegarde et restauration.
 
 ## Ce qui n'existe pas (et n'a donc aucun bouton)
 - Multijoueur Bluetooth ou Wi-Fi.
@@ -20,7 +21,7 @@ Application Android de dames, entièrement hors connexion. Une création origina
 
 ## Limites connues
 - La force de l'IA n'a été mesurée qu'entre ses propres niveaux, pas contre des joueurs ou d'autres
-  programmes. Elle n'utilise ni bibliothèque d'ouvertures ni tables de finales.
+  programmes. Au-delà du niveau 6, la progression d'un niveau à l'autre n'est pas démontrée. Elle n'utilise ni bibliothèque d'ouvertures ni tables de finales.
 - Les leçons de stratégie sont courtes.
 - Aucun essai sur un vrai téléphone avant livraison : voir [docs/RAPPORT_DE_TESTS.md](docs/RAPPORT_DE_TESTS.md).
 
