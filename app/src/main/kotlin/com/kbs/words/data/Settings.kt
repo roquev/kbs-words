@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,6 +37,8 @@ data class Settings(
     /** Décor du plateau et style des tuiles (voir ui/components/Looks.kt). */
     val board: String = "ENCRE",
     val tiles: String = "OR",
+    /** Mots ajoutés par le joueur, « langue:CLÉ ». */
+    val myWords: Set<String> = emptySet(),
 )
 
 class SettingsStore(private val context: Context) {
@@ -56,6 +59,7 @@ class SettingsStore(private val context: Context) {
         val splash = booleanPreferencesKey("splash")
         val board = stringPreferencesKey("board")
         val tiles = stringPreferencesKey("tiles")
+        val myWords = stringSetPreferencesKey("myWords")
     }
 
     private fun read(p: Preferences): Settings {
@@ -77,6 +81,7 @@ class SettingsStore(private val context: Context) {
             splash = p[Keys.splash] ?: d.splash,
             board = p[Keys.board] ?: d.board,
             tiles = p[Keys.tiles] ?: d.tiles,
+            myWords = p[Keys.myWords] ?: d.myWords,
         )
     }
 
@@ -101,6 +106,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.splash] = s.splash
             p[Keys.board] = s.board
             p[Keys.tiles] = s.tiles
+            p[Keys.myWords] = s.myWords
         }
     }
 }

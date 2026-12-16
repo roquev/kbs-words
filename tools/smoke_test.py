@@ -316,11 +316,37 @@ def dictionary():
     adb("shell", "input", "text", "chat")
     time.sleep(1)
     tap("Rechercher", scrolls=0)
-    wait_for("✓ Mot accepté", 90)
+    wait_for("✓ Mot accepté", 180)
     report("dictionnaire", expect=["CHAT", "✓ Mot accepté"])
+    # Un mot rare venu du Wiktionnaire, puis l'ajout d'un mot inconnu à « mes mots ».
+    if search_again("ewe"):
+        wait_for("✓ Mot accepté", 60)
+        report("dictionnaire_ewe", expect=["✓ Mot accepté", "éwé"])
+    if search_again("kbsoux"):
+        wait_for("✗ Mot non accepté", 30)
+        report("mot_inconnu", expect=["✗ Mot non accepté"])
+        if tap("Ajouter à mes mots", scrolls=2):
+            wait_for("✓ Mot accepté", 30)
+            report("mot_ajoute", expect=["✓ Mot accepté", "Retirer de mes mots"])
     memory = adb("shell", "dumpsys", "meminfo", PKG)
     total = re.search(r"TOTAL(?: PSS)?:?\s+(\d+)", memory)
     print(f"MÉMOIRE après dictionnaire : {total.group(1) if total else '?'} Ko")
+
+
+def search_again(word):
+    """Remplace le mot du champ de recherche du dictionnaire et relance la recherche."""
+    for _ in range(3):
+        swipe_down()
+    field = next((b for _, c, b in dump() if c.endswith("EditText") and b[2] > b[0]), None)
+    if field is None:
+        failures.append(f"dictionnaire : champ de recherche introuvable pour {word}")
+        return False
+    adb("shell", "input", "tap", str((field[0] + field[2]) // 2), str((field[1] + field[3]) // 2))
+    time.sleep(1)
+    adb("shell", "input", "keyevent", "123", *["67"] * 20)  # fin de ligne puis effacement
+    adb("shell", "input", "text", word)
+    time.sleep(1)
+    return tap("Rechercher", scrolls=0)
 
 
 def menus():
@@ -455,12 +481,17 @@ def main():
         print("CLAVIER virtuel désactivé :", keyboard, adb("shell", "ime", "disable", keyboard).strip())
     time.sleep(20)  # le système finit de démarrer avant le parcours
     adb("logcat", "-c")
+    # Journal enregistré au fil de l'eau : il reste lisible même si l'émulateur s'arrête en route.
+    live = open(os.path.join(OUT, "logcat_direct.txt"), "wb")
+    follower = subprocess.Popen(["adb", "logcat"], stdout=live, stderr=subprocess.STDOUT)
     for step in (game, dictionary, menus, duel, training, challenges, tournament, settings, looks):
         print(f"--- {step.__name__}")
         try:
             step()
         except Exception as error:  # le parcours continue pour tout signaler d'un coup
             failures.append(f"{step.__name__} : {error}")
+    follower.kill()
+    live.close()
     log = adb("logcat", "-d")
     with open(os.path.join(OUT, "logcat.txt"), "w", encoding="utf-8") as f:
         f.write(log)

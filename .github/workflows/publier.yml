@@ -6,6 +6,9 @@ on:
       run_id:
         description: Numéro de la construction à publier
         required: true
+      version:
+        description: Numéro de version de l'application
+        required: true
       note:
         description: Réserve à signaler
         required: true
@@ -25,10 +28,11 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           NOTE: ${{ inputs.note }}
+          VERSION: ${{ inputs.version }}
         run: |
           ls -l dist
           (cd dist && sha256sum -c SHA256SUMS.txt)
-          gh release create "v1.2.0-provisoire.${{ github.run_number }}" \
+          gh release create "v$VERSION-provisoire.${{ github.run_number }}" \
             dist/KBS_WORDS_EMPIRE_DES_MOTS.apk dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
-            --title "KBS WORDS 1.2.0 (provisoire)" --notes "$NOTE"
+            --title "KBS WORDS $VERSION (provisoire)" --notes "$NOTE"

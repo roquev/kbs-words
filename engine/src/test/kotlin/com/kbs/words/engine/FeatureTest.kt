@@ -3,6 +3,7 @@ package com.kbs.words.engine
 import com.kbs.words.engine.TestSupport.lexicon
 import com.kbs.words.engine.TestSupport.put
 import com.kbs.words.engine.TestSupport.rack
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -278,8 +279,48 @@ class FeatureTest {
 
     @Test
     fun endgameTakesItsTimeAgainstAStuckOpponent() {
-        // Z et K injouables : poser une lettre à la fois rapporte plus avant de terminer.
-        val d = endgame("ZK")
+        // Deux Q injouables (Z et K le sont devenus avec KA, KI…) : poser une lettre à la fois rapporte plus avant de terminer.
+        val d = endgame("QQ")
         assertTrue(d is AiDecision.Play && d.move.size == 1)
+    }
+}
+
+class VocabularyTest {
+    private val fr = Language.FR
+    private fun tiles(word: String) = TestSupport.tiles(fr, word)
+
+    @Test
+    fun rareAndAfricanWordsAreAccepted() {
+        val lexicon = TestSupport.lexicon(fr)
+        val words = "EWE EWEE BAOULE DIOULA SENOUFO GOURO FON TWI AY BA BE BI DA KA KI OM TO UD VS WU ZEK " +
+            "FAC PERM CINE ATTIEKE ALLOCO FOUTOU ABIDJANAIS TSS MMH DEBETONNAIT"
+        assertEquals(emptyList<String>(), words.split(" ").filterNot { lexicon.contains(tiles(it)) })
+    }
+
+    @Test
+    fun acronymsAndRemovedSlursAreRefused() {
+        val lexicon = TestSupport.lexicon(fr)
+        val words = "SNCF BBC BJR SLT CV NEGRE NEGRO BOUGNOULE YOUPIN GOUINE PEDE BOCHE TRAVELO NABOT"
+        assertEquals(emptyList<String>(), words.split(" ").filter { lexicon.contains(tiles(it)) })
+    }
+
+    @Test
+    fun addedRareWordsAreNeverProposed() {
+        assertEquals(Lexicon.NEVER_PROPOSED, TestSupport.lexicon(fr).tier(tiles("EWE")))
+    }
+
+    @Test
+    fun playerWordsAreAcceptedButNeverProposed() {
+        // lexique neuf : l'ajout ne doit pas déborder sur les autres tests
+        val lexicon = File(TestSupport.assets(), "lex/fr.kbslex").inputStream().use { Lexicon.load(it) }
+        val word = tiles("KBSOUX")
+        assertFalse(lexicon.contains(word))
+        lexicon.extra = setOf(Lexicon.extraKey(word))
+        assertTrue(lexicon.contains(word))
+        assertTrue(lexicon.contains(word.copyOf(15), word.size))
+        assertFalse(lexicon.contains(word, word.size - 1))
+        assertEquals(Lexicon.NEVER_PROPOSED, lexicon.tier(word))
+        lexicon.extra = emptySet()
+        assertEquals(0, lexicon.tier(word))
     }
 }

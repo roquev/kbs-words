@@ -6,7 +6,8 @@ import java.nio.ByteBuffer
 
 /**
  * Graphe acyclique minimal (DAWG) des mots autorisés, avec une classe de fréquence par mot
- * (1 = très courant … 8 = rare, 9 = vulgaire : accepté mais jamais proposé par l'application).
+ * (1 = très courant … 8 = rare, 9 = accepté mais jamais proposé par l'application :
+ * mots vulgaires, mots rares venus du Wiktionnaire, mots ajoutés par le joueur).
  *
  * Arête : bits 0-4 lettre, bit 5 fin de mot, bit 6 dernière arête du nœud,
  * bits 7-31 indice de la première arête du nœud fils (0 = aucun).
@@ -20,6 +21,13 @@ class Lexicon private constructor(
     private val nodeWords = IntArray(edges.size) { -1 }
 
     val wordCount: Int get() = tiers.size
+
+    /** Mots ajoutés par le joueur, sous la forme donnée par [extraKey]. */
+    @Volatile
+    var extra: Set<String> = emptySet()
+
+    private fun added(word: IntArray, length: Int): Boolean =
+        length >= 2 && extra.isNotEmpty() && extraKey(word, length) in extra
 
     init {
         if (edges.size > 1) count(ROOT)
@@ -81,16 +89,21 @@ class Lexicon private constructor(
         return -1
     }
 
-    fun contains(word: IntArray, length: Int = word.size): Boolean = indexOf(word, length) >= 0
+    fun contains(word: IntArray, length: Int = word.size): Boolean =
+        indexOf(word, length) >= 0 || added(word, length)
 
     /** Classe de fréquence, ou 0 si le mot n'existe pas. */
     fun tier(word: IntArray, length: Int = word.size): Int {
         val i = indexOf(word, length)
-        return if (i < 0) 0 else tiers[i].toInt()
+        return if (i >= 0) tiers[i].toInt() else if (added(word, length)) NEVER_PROPOSED else 0
     }
 
     companion object {
         const val ROOT = 1
+        const val NEVER_PROPOSED = 9
+
+        /** Une lettre par tuile (les tuiles CH, LL, RR comptent pour une). */
+        fun extraKey(word: IntArray, length: Int = word.size): String = String(CharArray(length) { 'A' + word[it] })
 
         fun load(input: InputStream): Lexicon {
             DataInputStream(input.buffered()).use { s ->

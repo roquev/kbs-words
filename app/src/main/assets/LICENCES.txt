@@ -5,6 +5,8 @@ Les mots, définitions et synonymes proviennent des ressources libres ci-dessous
 
 FRANÇAIS – Dictionnaire orthographique « Dictionnaires français » 7.7, Olivier R., Grammalecte (https://grammalecte.net/), distribué avec LibreOffice. Licence Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/).
 
+FRANÇAIS – Mots, définitions et formes complémentaires : « French Dictionary With Definitions, IPA And Frequency », © 2026 Mot Valide (https://www.motvalide.fr/) et Verbarium (https://github.com/verbarium/french-dictionary), d'après le Wiktionnaire francophone (https://fr.wiktionary.org/, ses contributeurs), Lexique 3.83 (http://www.lexique.org/) et wordfreq. Licence Creative Commons Attribution – Partage dans les mêmes conditions 4.0 (https://creativecommons.org/licenses/by-sa/4.0/deed.fr). Modifications : sélection des mots jouables, conjugaisons, pluriels et féminins développés, définitions raccourcies, format compact ; quelques mots ajoutés à la main. Les données dérivées (fr.kbslex, fr.dbz) sont partagées sous la même licence.
+
 FRANÇAIS – Dictionnaire des synonymes français MyThes 2.3, Frédéric Labbé, Dicollecte / Grammalecte. Licence GNU LGPL 2.1 ou ultérieure (https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).
 
 FRANÇAIS – WOLF, WordNet Libre du Français (Benoît Sagot, http://alpage.inria.fr/~sagot/wolf-en.html), via Open Multilingual Wordnet. Licence CeCILL-C (https://cecill.info/licences/Licence_CeCILL-C_V1-en.html).

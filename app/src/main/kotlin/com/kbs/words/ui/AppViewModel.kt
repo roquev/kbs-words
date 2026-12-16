@@ -86,6 +86,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             app.settings.flow.collect {
                 val profileChanged = it.activeProfile != settings.activeProfile
+                app.lexicons.setMyWords(it.myWords)
                 settings = it
                 app.sounds.enabled = it.sound
                 if (!ready || profileChanged) {

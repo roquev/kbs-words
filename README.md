@@ -12,6 +12,8 @@ Jeu de lettres Android hors connexion. Une création originale de **K.B.SYLVESTR
 - Solo contre 10 niveaux d'IA, duel et parties de 2 à 4 sur le même appareil, championnat (élimination ou groupes).
 - Entraînement, défis quotidiens, dictionnaire, Génie KBS, Mémoire des mots, profils, Panthéon KBS.
 - Français, anglais et espagnol pour le jeu ; interface en français.
+- Français : environ 1,38 million de formes (Grammalecte et Wiktionnaire), avec définitions ; liste proche mais distincte de l'Officiel du Scrabble.
+- « Mes mots » : depuis le dictionnaire, le joueur ajoute un mot absent ; il est accepté au jeu, jamais proposé par l'ordinateur.
 - Aucune permission Android, aucun compte, aucun serveur.
 
 ## Organisation

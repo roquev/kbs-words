@@ -73,7 +73,8 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
         tab = 0
     }
 
-    LaunchedEffect(searched, language) {
+    val myWords = app.settings.myWords
+    LaunchedEffect(searched, language, myWords) {
         family = null
         added = ""
         error = ""
@@ -96,7 +97,7 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
                 dao.saveSearch(SearchEntity(language.code, key, System.currentTimeMillis(), favorite))
             }
         } catch (e: java.io.IOException) {
-            error = "Le dictionnaire n'a pas pu être installé : vérifiez l'espace libre (environ 120 Mo)."
+            error = "Le dictionnaire n'a pas pu être installé : vérifiez l'espace libre (environ 200 Mo)."
         }
         history = dao.searches(language.code)
         busy = false
@@ -125,6 +126,8 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
 
             val result = lookup
             if (result != null && !busy) {
+                val mine = "${language.code}:${result.key}"
+                val length = language.encode(result.key)?.size ?: 0
                 Panel {
                     Text(result.key, color = palette.champagne, style = MaterialTheme.typography.displaySmall)
                     Text(
@@ -157,6 +160,19 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
                             result.valid,
                         )
                     }
+                    if (mine in myWords) {
+                        FrameButton(
+                            "Retirer de mes mots",
+                            { app.update { it.copy(myWords = it.myWords - mine) } },
+                            Modifier.fillMaxWidth(),
+                        )
+                    } else if (!result.valid && length in 2..15) {
+                        GoldButton(
+                            "Ajouter à mes mots",
+                            { app.update { it.copy(myWords = it.myWords + mine) } },
+                            Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
                 if (result.entries.isEmpty()) {
                     Panel { Text("Aucune information complémentaire sur ce mot dans les sources embarquées.") }
@@ -178,6 +194,16 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
                                 Modifier.fillMaxWidth(),
                             )
                         }
+                    }
+                }
+            }
+
+            val personal = myWords.filter { it.startsWith("${language.code}:") }.map { it.substringAfter(':') }.sorted()
+            if (personal.isNotEmpty()) {
+                SectionTitle("Mes mots (${personal.size})")
+                for (row in personal.chunked(3)) {
+                    ChipRow {
+                        for (word in row) Chip(word, false, { search(word) })
                     }
                 }
             }

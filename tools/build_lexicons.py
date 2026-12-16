@@ -3,7 +3,11 @@
 
 Usage :
     python3 -I build_lexicons.py --libreoffice DIR --frequency DIR \
-        --oewn DIR --omw DIR --out app/src/main/assets
+        --oewn DIR --omw DIR --wiktionary DIR --out app/src/main/assets
+
+--wiktionary (français seulement) : copie du dépôt verbarium/french-dictionary
+(Wiktionnaire et Lexique 3.83, CC BY-SA 4.0). Sa colonne « valide au Scrabble »
+n'est volontairement pas lue : la sélection se fait avec les règles ci-dessous.
 
 Produit, pour fr / en / es :
     lex/<lang>.kbslex   graphe de mots (DAWG) + classe de fréquence par mot
@@ -11,13 +15,16 @@ Produit, pour fr / en / es :
     lex/stats.json      effectifs réellement produits
 """
 import argparse
+import csv
+import gzip
 import json
 import os
 import re
 import sqlite3
 import struct
+import tempfile
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 LANGS = ("fr", "en", "es")
 
@@ -30,31 +37,43 @@ ALPHABETS = {
 
 # Insultes racistes / homophobes retirées des mots jouables.
 BLOCKED = {
-    "fr": {"negre", "negres", "negresse", "negresses", "negro", "negros", "bougnoule", "bougnoules",
-           "youpin", "youpins", "youpine", "youpines", "bicot", "bicots", "bamboula", "bamboulas",
-           "tapette", "tarlouze", "tarlouzes", "pede", "pedes", "gouine", "gouines", "chinetoque",
-           "chinetoques", "raton", "ratonnade"} - {"raton", "ratonnade", "tapette"},
+    "fr": set(),  # complétée ci-dessous
     "en": {"nigger", "niggers", "nigga", "niggas", "faggot", "faggots", "kike", "kikes", "spic",
            "spics", "chink", "chinks", "wetback", "wetbacks", "tranny", "trannies"},
     "es": {"sudaca", "sudacas", "maricon", "maricones"},
 }
+# Français : les formes retirées de l'Officiel du Scrabble 9 (2024) pour raisons éthiques
+# (présentation FISF : https://www.fisf.net/images/ODS9_Presentation_V2.pdf)…
+BLOCKED["fr"] |= set(
+    "asiate asiates boche boches chicano chicanos enculeur enculeurs enculeuse enculeuses femmelette "
+    "femmelettes gogol gogols gogole gogoles goudou goudous gouine gouines lope lopes lopette lopettes "
+    "nabot nabots nabote nabotes negre negres negresse negresses negrillon negrillons negrillonne "
+    "negrillonnes pede pedes poufiasse poufiasses pouffiasse pouffiasses romano romanos schleu schleus "
+    "schleue schleues sidaique sidaiques tafiole tafioles tantouse tantouses tantouze tantouzes "
+    "tarlouse tarlouses tarlouze tarlouzes travelo travelos".split())
+# … et les autres injures racistes ou homophobes.
+for _stem in ("negro bougnoul bougnoule youpin youpine bicot bamboula chinetoque youtre youtron youd youp "
+              "juivaillon crouillat crouille crouia krouia niakoue niak noich gook bogmoule boukak bouegre "
+              "zmigrix noirabe makoume pedoque pedoule fiotte zoulette feuj fif").split():
+    BLOCKED["fr"] |= {_stem, _stem + "s", _stem + "e", _stem + "es"}
 # Mots vulgaires : acceptés au jeu, mais jamais proposés par l'IA ni par le Génie.
 VULGAR = {
     "fr": {"con", "cons", "conne", "connes", "connard", "connards", "connasse", "salope", "salopes",
            "salaud", "salauds", "pute", "putes", "putain", "bite", "bites", "couille", "couilles",
            "encule", "encules", "enculer", "niquer", "nique", "merde", "merdes", "chier", "foutre",
-           "bordel", "pisse", "petasse", "pouffiasse"},
+           "bordel", "pisse", "petasse", "grognasse", "grognasses"},
     "en": {"fuck", "fucks", "fucked", "fucker", "fucking", "shit", "shits", "cunt", "cunts", "cock",
            "cocks", "dick", "dicks", "bitch", "bitches", "whore", "whores", "slut", "sluts", "piss",
            "asshole", "bastard", "bollocks", "wank", "wanker", "twat"},
     "es": {"puta", "putas", "puto", "putos", "joder", "coño", "mierda", "polla", "pollas",
            "cabron", "cabrones", "follar", "gilipollas", "carajo", "verga"},
 }
-VOWELLESS_OK = {"fr": {"pff", "pfff", "psst", "pst", "brr", "grr", "hmm"},
+ONOMATOPOEIA = re.compile(r"^(br+|gr+|fr+|pr+t*|h+m+|m+h|mm+|p+f+t*|ps+t*|tss+|tsk|pch+)$")
+VOWELLESS_OK = {"fr": {"pff", "pfff", "psst", "pst", "brr", "grr", "hmm", "vs"},
                 "en": {"brr", "grr", "hmm", "mm", "psst", "pst", "shh", "tsk", "pfft"},
                 "es": set()}
 ABBREV = {
-    "fr": set("etc bd cf av ap pdg svp stp ok ab ac ad ae al ed oe op ud avr cit dec div dpi env fig "
+    "fr": set("etc bd cf av ap pdg svp stp ok ab ac ad ae al ed oe op avr cit dec div dpi env fig "
               "nov oct sep rel rem ref zoe hab".split()),
     "en": set("etc vs ie eg mr mrs dr jr sr st ft lb oz ap av cu yd yr ju ii iii iv vi vii viii ix "
               "xii xiii xiv xv xvi xvii xviii xix xx xxi xci xli lii lvi lxi adj adv aka amt amu atm "
@@ -469,6 +488,207 @@ def read_oewn(directory, info):
                             add_unique(e["syn"], str(m), 10)
 
 
+# --------------------------------------------------------------------------
+# Complément français tiré du Wiktionnaire
+# --------------------------------------------------------------------------
+# Prononciation des noms de lettres : repère les sigles épelés (« a.a.aʃ »).
+LETTER_IPA = dict(a="a", b="be", c="se", d="de", e="ø", f="ɛf", g="ʒe", h="aʃ", i="i", j="ʒi", k="ka",
+                  l="ɛl", m="ɛm", n="ɛn", o="o", p="pe", q="ky", r="ɛʁ", s="ɛs", t="te", u="y", v="ve",
+                  w="dubløve", x="iks", y="iɡʁɛk", z="zɛd")
+NOT_A_WORD = re.compile(
+    r"^(\([^)]*\)\s*)?(Abréviation|Abrév|Sigle|Acronyme|Symbole de l|Code ISO|Code AITA|Initiales de|"
+    r"Orthographe (fautive|erronée)|Mauvaise orthographe|"
+    r"Graphie (fautive|erronée|souvent utilisée pour)|Erreur d|Faute d|Prénom|Nom de famille|"
+    r"Commune (d|française|suisse|belge|italienne|allemande|espagnole)|Village (d|français|suisse|belge)|"
+    r"Ville (d|française|suisse|belge|italienne)|Province |Hameau )")
+VARIANT_OF_SIGLE = re.compile(r"^(Variante|Autre (orthographe|graphie))[^.]*? de [A-Z]{2,}\b")
+SLUR_TARGET = re.compile(
+    r"raciste|racisme|homosexuel|homophobe|xénophobe|antisémite|\b(Noirs?|Arabes?|Juifs?|Asiatiques?|"
+    r"Maghrébins?|Africains?|Chinois|Tsiganes?)\b|transgenre|transsexuel")
+INITIALS_SKIP = {"de", "d", "du", "des", "la", "le", "les", "l", "à", "au", "aux", "en", "et", "pour",
+                 "par", "sur", "un", "une"}
+FEMININE = (("eux", "euse"), ("éen", "éenne"), ("ien", "ienne"), ("ais", "aise"), ("ois", "oise"),
+            ("ain", "aine"), ("in", "ine"), ("ant", "ante"), ("ent", "ente"), ("and", "ande"),
+            ("ard", "arde"), ("al", "ale"), ("el", "elle"), ("er", "ère"), ("if", "ive"), ("é", "ée"))
+
+
+def spelled_out(word, ipa):
+    """Vrai si la prononciation est celle des lettres épelées (sigle)."""
+    def plain(x):
+        return re.sub(r"[.\s‿ː/\\]", "", x).replace("ə", "ø").replace("ɑ", "a").replace("g", "ɡ")
+    letters = fold(word, "fr").lower()
+    return len(letters) > 1 and plain(ipa) == plain("".join(LETTER_IPA[c] for c in letters))
+
+
+def clipped(key, definition):
+    """Vrai pour un mot raccourci défini comme abréviation (« fac » : faculté)."""
+    m = re.match(r"^(\([^)]*\)\s*)?Abréviation (familière )?(de |d['’])(la |le |l['’]|un |une )?([^\W\d_]+)", definition)
+    if not m or len(key) < 3 or m.group(5) != m.group(5).lower():
+        return False
+    full = fold(m.group(5), "fr") or ""
+    return full != key and full.startswith(key)
+
+
+def initialism(key, definition):
+    """Vrai si la définition développe les initiales du mot (sigle prononcé comme un mot)."""
+    if len(key) < 3:
+        return False
+    words = [w for w in re.findall(r"[^\W\d_]+", definition.split(".")[0].split("(")[0])
+             if w.lower() not in INITIALS_SKIP]
+    return len(words) >= len(key) and "".join((fold(w, "fr") or "?")[0] for w in words[:len(key)]) == key
+
+
+def tidy(definition, limit=150):
+    d = re.sub(r"^(ou|voire) ", "", definition.strip())
+    d = re.sub(r"\s+", " ", d)
+    if len(d) > limit:
+        d = d[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+    return d
+
+
+# Mots qui existent et que les sources ne donnent pas : définitions rédigées pour le jeu.
+SUPPLEMENT = {
+    "om": ("noun", "nom", "(nom) Syllabe sacrée de l'hindouisme et du bouddhisme, récitée comme un mantra."),
+    "vs": ("preposition", "préposition", "(préposition) Versus : contre, par opposition à."),
+}
+
+
+def read_wiktionary(directory):
+    """lemme -> {pos, cats, defs} pour les entrées jouables (sigles et fautes écartés)."""
+    csv.field_size_limit(10 ** 8)
+    entries = {}
+    general = set()
+    # les noms d'habitants (demonyms) ne complètent que les mots absents du fichier principal
+    for name in ("lemmas", "demonyms"):
+        path = os.path.join(directory, "data", name + ".csv.gz")
+        with gzip.open(path, "rt", encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                word = unicodedata.normalize("NFC", row["lemma"])
+                key = fold(word, "fr")
+                if not key or word != word.lower() or not 2 <= len(key) <= 15:
+                    continue
+                if name == "demonyms" and word in general:
+                    continue
+                register = row.get("register", "")
+                if "SMS slang" in register or spelled_out(word, row["ipa"]):
+                    continue
+                senses = [d for d in json.loads(row["definitions"])
+                          if d and not d.startswith("\\")
+                          and (clipped(key, d) or not NOT_A_WORD.search(d))
+                          and not VARIANT_OF_SIGLE.search(d) and not initialism(key, d)]
+                if not senses:
+                    continue
+                if name == "lemmas":
+                    general.add(word)
+                e = entries.setdefault(word, {"pos": [], "cats": set(), "defs": []})
+                e["cats"].add(row["pos"])
+                pos = (row.get("pos_fr") or {"noun": "nom", "adjective": "adjectif"}[row["pos"]]).lower()
+                add_unique(e["pos"], pos, 3)
+                rude = re.search("offensive|vulgar", register)
+                clean = [d for d in senses if not ("pejorative" in register and SLUR_TARGET.search(d))]
+                if not rude and clean:
+                    add_unique(e["defs"], f"({pos}) {tidy(clean[0])}", 2)
+    for word, (cat, pos, definition) in SUPPLEMENT.items():
+        entries[word] = {"pos": [pos], "cats": {cat}, "defs": [definition]}
+    return entries
+
+
+def plural(word):
+    if word[-1] in "sxz":
+        return None
+    if word.endswith(("au", "eu")):
+        return word + "x"
+    if word.endswith("al"):
+        return word[:-2] + "aux"
+    return word + "s"
+
+
+def feminine(word):
+    for end, new in FEMININE:
+        if word.endswith(end):
+            return word[:-len(end)] + new
+    if word[-1] in "iu" and not word.endswith(("ou", "au", "eu")):
+        return word + "e"
+    return None
+
+
+def conjugation_models(dic_path, aff, min_rules=20):
+    """Verbes du dictionnaire Grammalecte avec leurs drapeaux de conjugaison."""
+    models = {}
+    for line in open(dic_path, "rb").read().decode(aff.encoding, "replace").splitlines()[1:]:
+        entry = line.split()[0] if line.split() else ""
+        word, _, flagstr = entry.partition("/")
+        if flagstr and word.endswith(("er", "ir", "re")) and word == word.lower():
+            if any(len(aff.sfx.get(f, ())) >= min_rules for f in aff.flags(flagstr)):
+                models[unicodedata.normalize("NFC", word)] = flagstr
+    return models
+
+
+def conjugate(verbs, models, aff):
+    """Applique à chaque verbe nouveau la conjugaison des verbes qui finissent comme lui."""
+    by_suffix = defaultdict(Counter)
+    for word, flags in models.items():
+        for n in range(2, 7):
+            if len(word) > n:
+                by_suffix[word[-n:]][flags] += 1
+    lines = []
+    for word in sorted(verbs):
+        shortest = 2 if word.endswith("er") else 4
+        for n in range(6, shortest - 1, -1):
+            if len(word) > n and word[-n:] in by_suffix:
+                lines.append(f"{word}/{by_suffix[word[-n:]].most_common(1)[0][0]}")
+                break
+    with tempfile.NamedTemporaryFile("w", encoding=aff.encoding, suffix=".dic", delete=False) as f:
+        f.write(f"{len(lines)}\n" + "\n".join(lines) + "\n")
+    try:
+        return expand(f.name, aff, "fr")[0], len(lines)
+    finally:
+        os.remove(f.name)
+
+
+def complement(directory, raw_forms, dic_path, aff):
+    """Ajoute à raw_forms les mots absents de Grammalecte. Renvoie (entrées, lemmes verbaux, compte)."""
+    entries = read_wiktionary(directory)
+    known = set().union(*raw_forms.values())
+    new = {w: e for w, e in entries.items() if w not in known}
+    added = defaultdict(set)
+    for word, e in new.items():
+        added[word].add(word)
+        cats = e["cats"]
+        if cats & {"noun", "adjective"}:
+            added[plural(word) or word].add(word)
+        fem = feminine(word) if "adjective" in cats else None
+        if fem:
+            added[fem].add(word)
+            added[plural(fem) or fem].add(word)
+    # formes attestées dans Lexique pour ces mots
+    with gzip.open(os.path.join(directory, "data", "forms.csv.gz"), "rt", encoding="utf-8", newline="") as f:
+        for row in csv.DictReader(f):
+            form = unicodedata.normalize("NFC", row["form"])
+            lemma = unicodedata.normalize("NFC", row["lemma"])
+            if lemma in new and row["pos"] in new[lemma]["cats"] and form == form.lower() and form.isalpha():
+                added[form].add(lemma)
+    models = conjugation_models(dic_path, aff)
+    size = Counter(l for ls in raw_forms.values() for l in ls if l in known)
+
+    def infinitive_only(w):
+        if w in models or size[w] > 2:
+            return False
+        # les -oir et quelques verbes défectifs restent à l'infinitif
+        return w.endswith("er") or (w.endswith("ir") and not w.endswith("oir")
+                                    and w not in ("bienvenir", "quérir"))
+
+    verbs = {w for w, e in entries.items() if "verb" in e["cats"] and (w in new or infinitive_only(w))}
+    conjugated, n = conjugate(verbs, models, aff)
+    for form, ls in conjugated.items():
+        added[form] |= ls
+    for form, ls in added.items():
+        raw_forms[form] |= ls
+    print("wiktionnaire :", len(entries), "lemmes retenus,", len(new), "nouveaux,",
+          len(verbs), "verbes à conjuguer dont", n, "conjugués")
+    return entries, verbs
+
+
 def polite(word, lang):
     parts = re.split(r"[ '\u2019-]+", word.lower())
     for p in parts:
@@ -484,7 +704,9 @@ def write_db(path, lang, forms, lemmas, info, verbs, meta):
     db = sqlite3.connect(path)
     db.execute("PRAGMA page_size=4096")
     db.execute("CREATE TABLE lemmas(id INTEGER PRIMARY KEY, w TEXT NOT NULL, pos TEXT, def TEXT, syn TEXT, ex TEXT)")
-    db.execute("CREATE TABLE forms(k TEXT NOT NULL, f TEXT NOT NULL, l INTEGER NOT NULL)")
+    # f vide = la forme est la clé en minuscules (la plupart des cas).
+    db.execute("CREATE TABLE forms(k TEXT NOT NULL, l INTEGER NOT NULL, f TEXT NOT NULL, "
+               "PRIMARY KEY(k, l, f)) WITHOUT ROWID")
     db.execute("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
     ids = {}
     for i, lemma in enumerate(sorted(lemmas), start=1):
@@ -500,11 +722,10 @@ def write_db(path, lang, forms, lemmas, info, verbs, meta):
             i, lemma, ", ".join(pos) or None, "\n".join(e["def"]) or None,
             ", ".join(x.replace("\x9c", "œ") for x in e["syn"] if polite(x, lang)) or None,
             "\n".join(e["ex"]) or None))
-    rows = sorted((k, f, ids[l]) for (k, f), ls in forms.items() for l in ls)
-    db.executemany("INSERT INTO forms VALUES(?,?,?)", rows)
+    rows = sorted((k, ids[l], "" if k.isascii() and f == k.lower() else f)
+                  for (k, f), ls in forms.items() for l in ls)
+    db.executemany("INSERT INTO forms(k, l, f) VALUES(?,?,?)", rows)
     db.executemany("INSERT INTO meta VALUES(?,?)", meta.items())
-    db.execute("CREATE INDEX forms_k ON forms(k)")
-    db.execute("CREATE INDEX forms_l ON forms(l)")
     db.commit()
     db.execute("VACUUM")
     db.close()
@@ -514,6 +735,7 @@ def main():
     ap = argparse.ArgumentParser()
     for name in ("libreoffice", "frequency", "oewn", "omw", "out"):
         ap.add_argument("--" + name, required=True)
+    ap.add_argument("--wiktionary")
     ap.add_argument("--only", choices=LANGS)
     args = ap.parse_args()
     lo = args.libreoffice
@@ -536,6 +758,25 @@ def main():
             for form, ls in f.items():
                 raw_forms[form] |= ls
             verbs |= v
+        # Les classes de fréquence ne dépendent que des dictionnaires de base :
+        # un mot venu du seul Wiktionnaire est classé 9 (accepté, jamais proposé).
+        base = {form: set(ls) for form, ls in raw_forms.items()}
+        base_keys = defaultdict(set)
+        for form, ls in base.items():
+            k = fold(form, lang)
+            if k:
+                base_keys[k] |= ls
+        wiktionary = {}
+        if lang == "fr" and args.wiktionary:
+            dic, affp = sources[lang][0]
+            wiktionary, v = complement(args.wiktionary, raw_forms, os.path.join(lo, dic),
+                                       Affix(os.path.join(lo, affp)))
+            verbs |= v
+        vowelless = set(VOWELLESS_OK[lang])
+        for w, e in wiktionary.items():
+            k = fold(w, lang).lower()
+            if e["cats"] & {"interjection", "onomatopoeia"} and ONOMATOPOEIA.match(k):
+                vowelless.add(k)
         forms = {}
         keys = {}  # clé -> lemmes
         for form, ls in raw_forms.items():
@@ -549,14 +790,18 @@ def main():
             plain = k.lower()
             if plain in BLOCKED[lang] or plain in ABBREV[lang]:
                 continue
-            if not re.search("[AEIOUY]", k) and plain not in VOWELLESS_OK[lang]:
+            if not re.search("[AEIOUY]", k) and plain not in vowelless:
                 continue
             forms[(k, low)] = ls
             keys.setdefault(k, set()).update(ls)
 
         freq = load_frequency(os.path.join(args.frequency, "content/2018", lang, f"{lang}_50k.txt"), lang)
         ranked = []
-        for k, ls in keys.items():
+        for k in keys:
+            if k not in base_keys:
+                ranked.append((tiles(k, lang), 9))
+                continue
+            ls = base_keys[k]
             r = freq.get(k, 10 ** 9)
             lr = min((freq.get(fold(l, lang) or "", 10 ** 9) for l in ls), default=10 ** 9)
             # une flexion d'un mot courant reste assez courante
@@ -588,12 +833,19 @@ def main():
             read_tab_wordnet(os.path.join(args.omw, "wns/fra/wn-data-fra.tab"), "fra", "fr", info)
         read_thesaurus(os.path.join(lo, thesauri[lang]), lang, info)
         lemmas = set().union(*forms.values())
+        for lemma in lemmas:
+            e = wiktionary.get(lemma)
+            if e:
+                if not info[lemma]["def"]:
+                    info[lemma]["def"] = list(e["defs"])
+                for pos in e["pos"]:
+                    add_unique(info[lemma]["pos"], pos, 3)
         counts = {"words": len(words), "edges": len(edges), "lemmas": len(lemmas),
                   "with_definition": sum(1 for l in lemmas if info.get(l, {}).get("def")),
                   "with_synonyms": sum(1 for l in lemmas if info.get(l, {}).get("syn")),
                   "tiers": {str(t): sum(1 for _, x in ranked if x == t) for t in range(1, 10)}}
         write_db(os.path.join(args.out, "dico", f"{lang}.db"), lang, forms, lemmas, info, verbs,
-                 {"lang": lang, "version": "1", "words": str(len(words))})
+                 {"lang": lang, "version": "2", "words": str(len(words))})
         stats[lang] = counts
         print(lang, counts)
     with open(stats_path, "w") as f:

@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import com.kbs.words.engine.Language
 import com.kbs.words.engine.Lexicon
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -13,14 +14,32 @@ import kotlinx.coroutines.withContext
 
 /** Graphes de mots embarqués, chargés à la demande puis gardés en mémoire. */
 class Lexicons(private val context: Context) {
-    private val cache = HashMap<Language, Lexicon>()
+    private val cache = ConcurrentHashMap<Language, Lexicon>()
     private val mutex = Mutex()
+
+    @Volatile
+    private var myWords: Set<String> = emptySet()
 
     suspend fun get(language: Language): Lexicon = mutex.withLock {
         cache[language] ?: withContext(Dispatchers.IO) {
             context.assets.open("lex/${language.code}.kbslex").use { Lexicon.load(it) }
-        }.also { cache[language] = it }
+        }.also {
+            cache[language] = it
+            it.extra = extraFor(language)
+        }
     }
+
+    /** [words] : « langue:CLÉ », tels que gardés dans les réglages. */
+    fun setMyWords(words: Set<String>) {
+        myWords = words
+        for ((language, lexicon) in cache) lexicon.extra = extraFor(language)
+    }
+
+    private fun extraFor(language: Language): Set<String> = myWords
+        .filter { it.startsWith("${language.code}:") }
+        .mapNotNull { language.encode(it.substringAfter(':')) }
+        .map { Lexicon.extraKey(it) }
+        .toSet()
 }
 
 data class DictionaryEntry(
@@ -42,12 +61,14 @@ class Dictionaries(private val context: Context) {
     private val mutex = Mutex()
 
     /** À incrémenter quand les fichiers .dbz changent. */
-    private val version = 1
+    private val version = 2
 
     private suspend fun database(language: Language): SQLiteDatabase = mutex.withLock {
         open[language] ?: withContext(Dispatchers.IO) {
             val target = File(context.noBackupFilesDir, "dico_${language.code}_v$version.db")
             if (!target.exists()) {
+                // les dictionnaires des versions précédentes libèrent leur place
+                for (old in 1 until version) File(context.noBackupFilesDir, "dico_${language.code}_v$old.db").delete()
                 val temp = File(target.path + ".tmp")
                 GZIPInputStream(context.assets.open("dico/${language.code}.dbz")).use { input ->
                     temp.outputStream().use { input.copyTo(it, 64 * 1024) }
@@ -63,7 +84,8 @@ class Dictionaries(private val context: Context) {
         return withContext(Dispatchers.IO) {
             val out = ArrayList<DictionaryEntry>()
             db.rawQuery(
-                "SELECT f.f, l.w, l.id, l.pos, l.def, l.syn, l.ex FROM forms f JOIN lemmas l ON l.id = f.l " +
+                "SELECT COALESCE(NULLIF(f.f, ''), lower(f.k)), l.w, l.id, l.pos, l.def, l.syn, l.ex " +
+                    "FROM forms f JOIN lemmas l ON l.id = f.l " +
                     "WHERE $where = ? LIMIT $limit",
                 arrayOf(argument),
             ).use { c ->
