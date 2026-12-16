@@ -6,6 +6,8 @@
    On peut aussi le lancer à la main avec **Run workflow**.
 2. Quand il est vert, ouvrir l'exécution et télécharger **KBS_WORDS_EMPIRE_DES_MOTS** en bas de page.
 3. L'archive contient l'APK, l'AAB, la signature, la liste des permissions et les sommes SHA-256.
+4. Si les essais sur Android 11 et 15 réussissent, l'APK est aussi publié dans les *Releases* du dépôt,
+   d'où un téléphone peut le télécharger directement.
 
 L'envoi d'une exécution consomme des minutes GitHub Actions du compte (dépôt privé).
 

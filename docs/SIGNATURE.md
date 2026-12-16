@@ -27,5 +27,7 @@ Dépôt → *Settings* → *Secrets and variables* → *Actions* → *New reposi
 | `KBS_KEY_ALIAS` | `kbs` |
 | `KBS_KEY_PASSWORD` | mot de passe de la clé |
 
-Le flux signe alors l'APK et l'AAB avec cette clé. Sans ces secrets, il utilise une clé de
-développement : suffisante pour essayer le jeu, pas pour le publier.
+Le flux signe alors l'APK et l'AAB avec cette clé. Sans ces secrets, il utilise une clé d'essai,
+créée une fois et gardée dans le cache GitHub (effacé après 7 jours sans utilisation) : suffisante
+pour essayer le jeu, pas pour le publier. Passer de la clé d'essai à la clé de production oblige à
+désinstaller l'application : exporter d'abord ses données.

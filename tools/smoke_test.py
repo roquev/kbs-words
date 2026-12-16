@@ -114,6 +114,74 @@ def game_button(label, column, opens):
     return opened
 
 
+def rack_count():
+    return sum(1 for t, _, b in dump() if t.startswith("Lettre ") and b[2] > b[0])
+
+
+def place_word(word, column, row, vertical):
+    """Pose les lettres d'un mot : la première en la glissant, les suivantes en les touchant."""
+    board = next((b for t, _, b in dump() if t == "Plateau de jeu 15 par 15"), None)
+    if board is None:
+        failures.append("pose : plateau introuvable")
+        return
+    cell = (board[2] - board[0]) / 15
+    lift = 56 * density()  # la tuile glissée est tenue au-dessus du doigt
+    dragged = False
+    for i, letter in enumerate(word):
+        x = int(board[0] + (column + (0 if vertical else i) + 0.5) * cell)
+        y = int(board[1] + (row + (i if vertical else 0) + 0.5) * cell)
+        tile = find(f"Lettre {letter},", prefix=True, scrolls=0) or find("Lettre joker", scrolls=0)
+        if tile is None:
+            continue  # lettre déjà sur le plateau
+        before = rack_count()
+        if not dragged:
+            adb("shell", "input", "swipe", str(tile[0]), str(tile[1]), str(x), str(int(y + lift)), "800")
+            time.sleep(1.5)
+            if "Lettre du joker" in visible():
+                tap(letter, scrolls=0)
+            if rack_count() < before:
+                dragged = True
+                print(f"POSE {letter} par glisser-déposer")
+                continue
+        adb("shell", "input", "tap", str(tile[0]), str(tile[1]))
+        time.sleep(0.7)
+        adb("shell", "input", "tap", str(x), str(y))
+        time.sleep(1)
+        if "Lettre du joker" in visible():
+            tap(letter, scrolls=0)
+        if rack_count() < before:
+            print(f"POSE {letter} au toucher")
+        else:
+            adb("shell", "input", "tap", str(tile[0]), str(tile[1]))  # case occupée : désélectionner
+    if not dragged:
+        failures.append("glisser-déposer : aucune lettre posée en glissant")
+
+
+def play_hinted_word():
+    """Demande la solution au Génie, pose le mot à la main et vérifie le score obtenu."""
+    if not game_button("Génie", 2, "Solution complète"):
+        return
+    tap("Solution complète", scrolls=0)
+    report("genie", wait=8, expect=["Génie KBS"])
+    pattern = r"([A-Z]+) en ([A-O])(\d+), (horizontalement|verticalement)\. (\d+) points"
+    hint = next((m for m in (re.match(pattern, t) for t in visible()) if m), None)
+    tap("Compris", scrolls=0)
+    if hint is None:
+        failures.append("solution du Génie illisible")
+        return
+    word, column, row, direction, points = hint.groups()
+    print(f"COUP proposé : {word} en {column}{row}, {direction}, {points} points")
+    place_word(word, ord(column) - ord("A"), int(row) - 1, direction == "verticalement")
+    report("mot_pose", expect=[f"{points} pts ✓"])
+    if not tap("Valider", scrolls=0):
+        return
+    texts = report("mot_valide", wait=12)
+    score = texts[texts.index("Joueur") + 1] if "Joueur" in texts else "?"
+    print(f"SCORE du joueur après validation : {score} (attendu {points})")
+    if score != points:
+        failures.append(f"validation : score {score} au lieu de {points}")
+
+
 def report(name, wait=2.0, expect=()):
     """Capture l'écran, écrit ses textes dans le journal et vérifie que l'application tourne."""
     global shots
@@ -156,10 +224,7 @@ def game():
     if not wait_for("Sac", 60):
         failures.append("la partie ne s'ouvre pas")
     report("partie", wait=8, expect=["Sac"])
-    if game_button("Génie", 2, "Solution complète"):
-        tap("Solution complète", scrolls=0)
-        report("genie", wait=8, expect=["Génie KBS"])
-        tap("Compris", scrolls=0)
+    play_hinted_word()
     if game_button("Passer", 1, "Passer votre tour"):
         tap("Passer", scrolls=0)
         report("apres_passe", wait=12)

@@ -32,28 +32,43 @@ jobs:
       - name: Tests du moteur de jeu
         run: gradle :engine:test --stacktrace
 
+      # Sans clé de production, une clé d'essai est créée une fois puis conservée dans le cache GitHub,
+      # pour pouvoir installer les mises à jour. GitHub efface un cache inutilisé pendant 7 jours.
+      - uses: actions/cache@v4
+        with:
+          path: ~/kbs-cle-essai
+          key: kbs-cle-essai-v1
+
       # La clé de production, si elle existe, vient des secrets du dépôt et n'est jamais enregistrée dans le code.
       - name: Préparer la clé de signature
         env:
           KEYSTORE_BASE64: ${{ secrets.KBS_KEYSTORE_BASE64 }}
+          PROD_PASSWORD: ${{ secrets.KBS_KEYSTORE_PASSWORD }}
+          PROD_ALIAS: ${{ secrets.KBS_KEY_ALIAS }}
+          PROD_KEY_PASSWORD: ${{ secrets.KBS_KEY_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
             echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kbs.jks"
-            echo "KBS_KEYSTORE_FILE=$RUNNER_TEMP/kbs.jks" >> "$GITHUB_ENV"
+            {
+              echo "KBS_KEYSTORE_FILE=$RUNNER_TEMP/kbs.jks"
+              echo "KBS_KEYSTORE_PASSWORD=$PROD_PASSWORD"
+              echo "KBS_KEY_ALIAS=$PROD_ALIAS"
+              echo "KBS_KEY_PASSWORD=${PROD_KEY_PASSWORD:-$PROD_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          else
+            key="$HOME/kbs-cle-essai/essai.keystore"
+            mkdir -p "$(dirname "$key")"
+            [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=KBS WORDS essai"
+            {
+              echo "KBS_KEYSTORE_FILE=$key"
+              echo "KBS_KEYSTORE_PASSWORD=android"
+              echo "KBS_KEY_ALIAS=androiddebugkey"
+              echo "KBS_KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
           fi
 
-      # Sans clé de production, on réutilise la même clé de développement d'une construction à l'autre
-      # (tant que le cache GitHub la conserve), pour pouvoir installer les mises à jour.
-      - uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: kbs-debug-keystore-v1
-
       - name: Construire l'APK et l'AAB
-        env:
-          KBS_KEYSTORE_PASSWORD: ${{ secrets.KBS_KEYSTORE_PASSWORD }}
-          KBS_KEY_ALIAS: ${{ secrets.KBS_KEY_ALIAS }}
-          KBS_KEY_PASSWORD: ${{ secrets.KBS_KEY_PASSWORD }}
         run: gradle :app:assembleRelease :app:bundleRelease --stacktrace
 
       - name: Vérifier et nommer les fichiers
@@ -109,3 +124,26 @@ jobs:
         with:
           name: captures-emulateur-android-api${{ matrix.api }}
           path: captures/
+
+  # Ne publie dans les versions du dépôt (privé) qu'un APK qui a réussi les tests sur les deux émulateurs.
+  livraison:
+    needs: [apk, emulateur]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KBS_WORDS_EMPIRE_DES_MOTS
+          path: dist
+
+      - name: Mettre l'APK testé à disposition
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.0-essai.${{ github.run_number }}" \
+            dist/KBS_WORDS_EMPIRE_DES_MOTS.apk dist/KBS_WORDS_EMPIRE_DES_MOTS.aab dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "KBS WORDS 1.0.0 (essai ${{ github.run_number }})" \
+            --notes "À installer sur le téléphone : KBS_WORDS_EMPIRE_DES_MOTS.apk. Version d'essai, signée avec une clé temporaire (voir docs/SIGNATURE.md). Le fichier .aab sert uniquement à une publication sur le Play Store."
