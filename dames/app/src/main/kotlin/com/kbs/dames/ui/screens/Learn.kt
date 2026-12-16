@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.kbs.dames.audio.Sound
 import com.kbs.dames.data.ProgressEntity
 import com.kbs.dames.engine.Academy

@@ -19,16 +19,16 @@ data class Level(
 ) {
     companion object {
         val ALL: List<Level> = listOf(
-            Level(1, "Débutant", "Ne voit que le coup qu'il joue.", 1, 2_000, 0, false),
-            Level(2, "Facile", "Regarde la réponse adverse.", 2, 2_000, 1, false),
-            Level(3, "Apprenti", "Suit les prises jusqu'au bout.", 2, 2_000, 1, true),
-            Level(4, "Intermédiaire", "Calcule quatre demi-coups.", 4, 3_000, 2, true),
-            Level(5, "Confirmé", "Calcule six demi-coups.", 6, 3_000, 2, true),
-            Level(6, "Avancé", "Calcule huit demi-coups.", 8, 4_000, 3, true),
-            Level(7, "Expert", "Calcule dix demi-coups.", 10, 5_000, 3, true),
-            Level(8, "Maître", "Réfléchit environ une seconde et demie.", 40, 1_500, 3, true),
-            Level(9, "Grand Maître", "Réfléchit environ trois secondes.", 40, 3_000, 3, true),
-            Level(10, "Légende KBS", "Réfléchit environ six secondes.", 40, 6_000, 3, true),
+            Level(1, "Débutant", "Ne voit que le coup qu'il joue.", 1, 800, 0, false),
+            Level(2, "Facile", "Regarde la réponse adverse.", 2, 800, 1, false),
+            Level(3, "Apprenti", "Suit les prises jusqu'au bout.", 2, 800, 1, true),
+            Level(4, "Intermédiaire", "Calcule quatre demi-coups.", 4, 800, 2, true),
+            Level(5, "Confirmé", "Jusqu'à six demi-coups, une demi-seconde au plus.", 6, 500, 2, true),
+            Level(6, "Avancé", "Jusqu'à huit demi-coups, une seconde au plus.", 8, 1_000, 3, true),
+            Level(7, "Expert", "Jusqu'à dix demi-coups, une seconde et demie au plus.", 10, 1_500, 3, true),
+            Level(8, "Maître", "Réfléchit environ trois secondes.", 40, 3_000, 3, true),
+            Level(9, "Grand Maître", "Réfléchit environ cinq secondes.", 40, 5_000, 3, true),
+            Level(10, "Légende KBS", "Réfléchit environ neuf secondes.", 40, 9_000, 3, true),
         )
 
         fun of(number: Int): Level = ALL[number.coerceIn(1, ALL.size) - 1]
@@ -211,7 +211,7 @@ class Searcher(private val variant: Variant) {
             reached = depth
             if (isWin(bestScore) || isLoss(bestScore)) break
             // Inutile de commencer une profondeur qui ne finira pas.
-            if (level.millis - (deadline - System.currentTimeMillis()) > level.millis / 2) break
+            if (level.millis - (deadline - System.currentTimeMillis()) > level.millis * 6 / 10) break
         }
         return SearchResult(best, bestScore, reached, line(position, best), nodes)
     }

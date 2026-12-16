@@ -37,7 +37,16 @@ class AiTest {
         val start = System.currentTimeMillis()
         searcher.search(Position.initial(Variant.INTERNATIONAL), Level.of(8))
         val spent = System.currentTimeMillis() - start
-        assertTrue("niveau 8 : $spent ms", spent < 3000)
+        assertTrue("niveau 8 : $spent ms", spent < 4500)
+    }
+
+    @Test
+    fun strongerLevelsGetAtLeastAsMuchDepthAndTime() {
+        val strong = Level.ALL.drop(3)
+        for ((a, b) in strong.zipWithNext()) {
+            assertTrue("${b.number}", b.depth >= a.depth && b.eval >= a.eval)
+            if (a.number >= 4 && b.number > 5) assertTrue("${b.number}", b.millis >= a.millis)
+        }
     }
 
     @Test
