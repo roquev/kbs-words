@@ -1,0 +1,30 @@
+name: Publier un APK déjà construit et testé
+
+on:
+  push:
+    branches: [publication]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publier:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KBS_WORDS_EMPIRE_DES_MOTS
+          path: dist
+          run-id: 49849772441
+          github-token: ${{ github.token }}
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          gh release create v1.0.0-essai.1 \
+            dist/KBS_WORDS_EMPIRE_DES_MOTS.apk dist/KBS_WORDS_EMPIRE_DES_MOTS.aab dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target 32632a9a1dda107c807f396aee8dc094bd6f5d35 \
+            --title "KBS WORDS 1.0.0 (essai)" \
+            --notes "À installer sur le téléphone : KBS_WORDS_EMPIRE_DES_MOTS.apk (Android 7 ou plus récent). Testé sur émulateur, sans réseau : Android 7, 9 et 11, parcours complet réussi. Android 15 : parties réussies, puis l'émulateur s'est figé avant la fin du parcours. Pas encore essayé sur un vrai téléphone. Clé de signature temporaire. Le fichier .aab sert au Play Store."
