@@ -130,7 +130,11 @@ private fun RackTileView(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) break
+                        if (!change.pressed) {
+                            // La tuile tombe là où le doigt se lève, pas au dernier mouvement reçu.
+                            if (dragging) placer.dragPosition = origin + change.position
+                            break
+                        }
                         moved += change.positionChange()
                         last = change.position
                         if (!dragging && moved.getDistance() > viewConfiguration.touchSlop) {

@@ -223,7 +223,11 @@ fun BoardView(
                         val event = awaitPointerEvent()
                         val pressed = event.changes.filter { it.pressed }
                         upTime = event.changes.firstOrNull()?.uptimeMillis ?: upTime
-                        if (pressed.isEmpty()) break
+                        if (pressed.isEmpty()) {
+                            // La tuile tombe là où le doigt se lève, pas au dernier mouvement reçu.
+                            if (dragging) event.changes.firstOrNull()?.let { drag(viewport.origin + it.position) }
+                            break
+                        }
                         if (pressed.size >= 2) {
                             if (dragging) {
                                 dragEnd()

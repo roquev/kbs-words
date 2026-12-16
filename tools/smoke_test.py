@@ -340,8 +340,18 @@ def main():
     if "Success" not in install:
         print("Installation impossible :", install)
         return 1
-    adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
-    print("Mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
+    api = int(adb("shell", "getprop", "ro.build.version.sdk").strip() or 0)
+    if api >= 30:
+        adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
+    else:  # commande absente avant Android 11
+        adb("root")
+        time.sleep(3)
+        adb("wait-for-device")
+        adb("shell", "settings", "put", "global", "airplane_mode_on", "1")
+        adb("shell", "am", "broadcast", "-a", "android.intent.action.AIRPLANE_MODE", "--ez", "state", "true")
+        adb("shell", "svc", "wifi", "disable")
+        adb("shell", "svc", "data", "disable")
+    print(f"Android API {api}, mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
     print(f"Écran : {WIDTH}x{HEIGHT}", adb("shell", "wm", "density").strip())
     adb("logcat", "-c")
     for step in (game, dictionary, menus, duel, training, challenges, tournament, settings):

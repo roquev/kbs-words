@@ -56,8 +56,10 @@ android {
     }
 
     lint {
+        // Contrôle bloquant : aucun appel absent de la plus ancienne version acceptée (Android 7.0).
+        checkOnly += "NewApi"
+        abortOnError = true
         checkReleaseBuilds = false
-        abortOnError = false
     }
 }
 

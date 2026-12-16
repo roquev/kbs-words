@@ -69,7 +69,7 @@ jobs:
           fi
 
       - name: Construire l'APK et l'AAB
-        run: gradle :app:assembleRelease :app:bundleRelease --stacktrace
+        run: gradle :app:lintRelease :app:assembleRelease :app:bundleRelease --stacktrace
 
       - name: Vérifier et nommer les fichiers
         run: |
@@ -93,7 +93,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [30, 35]
+        api: [24, 28, 30, 35]
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -125,7 +125,7 @@ jobs:
           name: captures-emulateur-android-api${{ matrix.api }}
           path: captures/
 
-  # Ne publie dans les versions du dépôt (privé) qu'un APK qui a réussi les tests sur les deux émulateurs.
+  # Ne publie dans les versions du dépôt (privé) qu'un APK qui a réussi les tests sur tous les émulateurs.
   livraison:
     needs: [apk, emulateur]
     if: github.ref == 'refs/heads/main'
