@@ -27,6 +27,6 @@
 ## Non exécuté
 
 - Compilation de l'application Android, APK et AAB.
-- Essai sur émulateur (`tools/smoke_test.sh`, prévu dans le flux GitHub).
+- Essai sur émulateur (`tools/smoke_test.py`, prévu dans le flux GitHub).
 - Essai sur un vrai téléphone, redémarrage, mode avion, rotation, TalkBack, batterie et mémoire.
 - Temps de réflexion de l'IA sur téléphone (sur ordinateur, le niveau 10 peut atteindre environ 4 s).
