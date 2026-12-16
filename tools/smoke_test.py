@@ -16,8 +16,15 @@ failures = []
 shots = 0
 
 
-def adb(*args):
-    return subprocess.run(["adb", *args], capture_output=True, text=True, errors="replace").stdout
+def adb(*args, binary=False):
+    """Exécute une commande adb ; une commande bloquée est signalée au lieu de figer tout le parcours."""
+    try:
+        done = subprocess.run(["adb", *args], capture_output=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        failures.append(f"commande bloquée : adb {' '.join(args)}")
+        print(f"DÉLAI DÉPASSÉ : adb {' '.join(args)}")
+        return b"" if binary else ""
+    return done.stdout if binary else done.stdout.decode("utf-8", errors="replace")
 
 
 def dump():
@@ -188,7 +195,7 @@ def report(name, wait=2.0, expect=()):
     time.sleep(wait)
     shots += 1
     with open(os.path.join(OUT, f"{shots:02d}_{name}.png"), "wb") as f:
-        f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
+        f.write(adb("exec-out", "screencap", "-p", binary=True))
     texts = visible()
     print(f"ÉCRAN {name} : " + " | ".join(texts)[:1800])
     if not adb("shell", "pidof", PKG).strip():

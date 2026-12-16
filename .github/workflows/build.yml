@@ -111,13 +111,14 @@ jobs:
           path: source
 
       - name: Installer et lancer l'application en mode avion
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.api >= 35 && 'google_apis' || 'default' }}
           arch: x86_64
           profile: pixel_5
-          script: python3 source/tools/smoke_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
+          script: python3 -u source/tools/smoke_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
 
       - uses: actions/upload-artifact@v4
         if: always()
