@@ -7,6 +7,7 @@ Jeu de lettres Android hors connexion. Une création originale de **K.B.SYLVESTR
 ## Contenu
 
 - Plateau 15 × 15, sac commun, jokers, échange, passe, bonus de 50 points, chronomètre facultatif.
+- 9 décors de plateau (dont « Couleurs de l'application ») et 6 modèles de lettres au choix.
 - Solo contre 10 niveaux d'IA, duel et parties de 2 à 4 sur le même appareil, championnat (élimination ou groupes).
 - Entraînement, défis quotidiens, dictionnaire, Génie KBS, Mémoire des mots, profils, Panthéon KBS.
 - Français, anglais et espagnol pour le jeu ; interface en français.

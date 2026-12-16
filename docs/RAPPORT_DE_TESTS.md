@@ -1,6 +1,6 @@
 # Rapport de tests
 
-État au 16 décembre 2026. Version publiée : `v1.0.0-essai.1` (construction GitHub 49849772441).
+État au 16 décembre 2026. Version publiée : `v1.0.0-essai.11`, application 1.1.0 (construction GitHub 49884012495).
 
 ## Réussi (exécuté)
 
@@ -31,30 +31,32 @@
 
 ## Émulateurs, réseau coupé (`tools/smoke_test.py`)
 
-| Version | Résultat sur la version publiée |
-|---|---|
-| Android 7 (API 24) | Parcours complet réussi |
-| Android 9 (API 28) | Parcours complet réussi |
-| Android 11 (API 30) | Parcours complet réussi |
-| Android 15 (API 35) | Partie réussie, puis émulateur muet à l'étape du dictionnaire |
+| Version | Captures | Problèmes |
+|---|---|---|
+| Android 7 (API 24) | 38 | 0 |
+| Android 9 (API 28) | 38 | 0 |
+| Android 11 (API 30) | 38 | 0 |
+| Android 15 (API 35) | 38 | 0 |
 
 Le parcours : lancement, partie contre l'IA, indice du Génie, pose d'un mot (glisser puis toucher),
 validation et score, passe, menu, rotation, reprise après fermeture, dictionnaire, ouverture des autres
-écrans, duel, anagrammes, défi, championnat jusqu'au champion, thème ivoire.
+écrans, duel, anagrammes, défi, championnat jusqu'au champion, thème ivoire, choix des plateaux et des
+lettres (conservé après fermeture, puis appliqué en partie).
 
-**Android 15, point non résolu.** Sur quatre essais, un seul est allé au bout (avant la correction du
-glisser-déposer) et trois se sont arrêtés parce que l'émulateur ne répondait plus, à des étapes
-différentes. La cause n'est pas établie ; un problème propre à l'application ne peut pas être exclu.
+Une partie des captures (Android 15 : plateaux, accueil, À propos, pose d'un mot) a été relue à l'œil.
+Sur les versions précédentes, l'émulateur Android 15 s'était arrêté de répondre plusieurs fois ; avec
+plus de mémoire et de processeurs, le parcours est allé au bout cette fois.
 
 ## Défauts trouvés par ces essais et corrigés
 
 - Une lettre glissée rapidement pouvait tomber sur la case voisine.
 - La signature changeait à chaque construction, ce qui aurait bloqué les mises à jour.
+- Certains textes s'affichaient en noir sur fond noir (signature du créateur, notamment).
 
 ## Non exécuté
 
 - Essai sur un vrai téléphone, redémarrage de l'appareil, TalkBack, batterie.
 - Android 8, 10, 12, 13, 14 et 16.
-- Contrôle visuel des captures d'écran : les essais vérifient les textes et le comportement, pas
+- Relecture visuelle de toutes les captures : les essais vérifient les textes et le comportement, pas
   l'apparence.
 - Temps de réflexion de l'IA sur téléphone (sur ordinateur, le niveau 10 peut atteindre environ 4 s).
