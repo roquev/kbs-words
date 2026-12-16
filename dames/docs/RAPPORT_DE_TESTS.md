@@ -3,7 +3,7 @@
 État au 16 décembre 2026. Seuls les essais réellement exécutés figurent ici.
 
 ## Moteur de jeu
-- 43 tests automatisés sur 43 réussis.
+- 47 tests automatisés sur 47 réussis (dont la pendule : durées proposées, temps de réflexion de l'IA).
 - Comptage des positions (« perft ») depuis le départ : internationales jusqu'à la profondeur 8
   (6 483 961), anglaises jusqu'à la profondeur 8.
 - Recoupement avec un second générateur de coups écrit séparément : 38 727 positions, dont 10 409 avec
@@ -37,12 +37,13 @@ défi, tournoi entre IA, choix des plateaux et des pions, et ouverture des autre
 
 | Émulateur | Captures | Problèmes |
 |---|---|---|
-| Android 7 (API 24) | 27 | 0 |
-| Android 9 (API 28) | 27 | 0 |
-| Android 11 (API 30) | 27 | 0 |
-| Android 15 (API 35) | 27 | 0 |
+| Android 7 (API 24) | 31 | 0 |
+| Android 9 (API 28) | 31 | 0 |
+| Android 11 (API 30) | 31 | 0 |
+| Android 15 (API 35) | 31 | 0 |
 
-Version concernée : `dames-v1.0.0-essai.8` (application 1.1.0). Lors d'un premier essai, l'émulateur
+Version concernée : `dames-v1.2.0-essai.9` (application 1.2.0). Sur les quatre versions : la pendule par
+coup tourne, repart après un coup, fait perdre à zéro, et l'IA de niveau 10 joue à temps avec 10 s par coup. Lors d'un premier essai, l'émulateur
 Android 7 n'avait pas démarré avec une mémoire agrandie ; il garde désormais les réglages par défaut.
 
 Les captures d'écran ont été relues à l'œil. Cette relecture a révélé des textes noirs sur fond noir
