@@ -448,6 +448,11 @@ def main():
         adb("shell", "svc", "data", "disable")
     print(f"Android API {api}, mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
     print(f"Écran : {WIDTH}x{HEIGHT}", adb("shell", "wm", "density").strip())
+    if api >= 35:
+        # L'émulateur Android 15 s'arrête parfois à l'écran du dictionnaire, champ de saisie actif.
+        # Le clavier virtuel est retiré ; la saisie passe par adb.
+        keyboard = adb("shell", "settings", "get", "secure", "default_input_method").strip()
+        print("CLAVIER virtuel désactivé :", keyboard, adb("shell", "ime", "disable", keyboard).strip())
     time.sleep(20)  # le système finit de démarrer avant le parcours
     adb("logcat", "-c")
     for step in (game, dictionary, menus, duel, training, challenges, tournament, settings, looks):
