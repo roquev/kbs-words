@@ -18,7 +18,11 @@ import com.kbs.dames.ui.AppViewModel
 import com.kbs.dames.ui.GameViewModel
 import com.kbs.dames.ui.Screen
 import com.kbs.dames.ui.screens.AboutScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import com.kbs.dames.ui.components.Appearance
+import com.kbs.dames.ui.components.LocalAppearance
 import com.kbs.dames.ui.screens.AcademyScreen
+import com.kbs.dames.ui.screens.LooksScreen
 import com.kbs.dames.ui.screens.ChallengesScreen
 import com.kbs.dames.ui.screens.HomeScreen
 import com.kbs.dames.ui.screens.LessonScreen
@@ -58,8 +62,11 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = appModel.stack.size > 1) { appModel.back() }
                 val screen = appModel.screen
                 val background = if (screen == Screen.Splash) Color(0xFF050505) else paletteFor(settings).background
-                Box(Modifier.fillMaxSize().background(background)) {
-                    if (appModel.ready) Content(screen)
+                val look = Appearance(settings.board, settings.pieces, settings.highContrast)
+                CompositionLocalProvider(LocalAppearance provides look) {
+                    Box(Modifier.fillMaxSize().background(background)) {
+                        if (appModel.ready) Content(screen)
+                    }
                 }
             }
         }
@@ -86,6 +93,7 @@ class MainActivity : ComponentActivity() {
             Screen.Profile -> ProfileScreen(app)
             Screen.Settings -> SettingsScreen(app)
             Screen.Rules -> RulesScreen(app)
+            Screen.Looks -> LooksScreen(app)
             Screen.Licences -> LicencesScreen(app)
             Screen.About -> AboutScreen(app)
         }

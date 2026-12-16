@@ -37,6 +37,9 @@ data class Settings(
     val handoff: Boolean = false,
     val activeProfile: Long = 0,
     val splash: Boolean = true,
+    /** Décor du plateau et modèle de pions (voir ui/components/Looks.kt). */
+    val board: String = "OBSIDIENNE",
+    val pieces: String = "SCEAU",
 )
 
 class SettingsStore(private val context: Context) {
@@ -57,6 +60,8 @@ class SettingsStore(private val context: Context) {
         val handoff = booleanPreferencesKey("handoff")
         val activeProfile = longPreferencesKey("activeProfile")
         val splash = booleanPreferencesKey("splash")
+        val board = stringPreferencesKey("board")
+        val pieces = stringPreferencesKey("pieces")
     }
 
     private fun read(p: Preferences): Settings {
@@ -78,6 +83,8 @@ class SettingsStore(private val context: Context) {
             handoff = p[Keys.handoff] ?: d.handoff,
             activeProfile = p[Keys.activeProfile] ?: d.activeProfile,
             splash = p[Keys.splash] ?: d.splash,
+            board = p[Keys.board] ?: d.board,
+            pieces = p[Keys.pieces] ?: d.pieces,
         )
     }
 
@@ -102,6 +109,8 @@ class SettingsStore(private val context: Context) {
             p[Keys.handoff] = s.handoff
             p[Keys.activeProfile] = s.activeProfile
             p[Keys.splash] = s.splash
+            p[Keys.board] = s.board
+            p[Keys.pieces] = s.pieces
         }
     }
 }

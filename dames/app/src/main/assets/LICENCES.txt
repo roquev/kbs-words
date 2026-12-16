@@ -5,10 +5,12 @@ LOGO
 Logo KBS fourni par le créateur, utilisé sans être redessiné (recadrage, détourage du fond et mise à l'échelle).
 
 GRAPHISMES, SONS, LEÇONS ET DÉFIS
-Damier, pièces et médailles : dessinés par le code de l'application.
+Médailles et repères du damier : dessinés par le code de l'application.
 Sons : synthétisés pour l'application (tools/make_assets.py).
+Plateaux (10) et pions (5 modèles) : images calculées pour l'application (tools/make_boards.py),
+sans photographie ni texture tierce.
 Leçons : rédigées pour l'application. Défis : positions produites par le moteur de l'application et vérifiées par son calcul.
-Aucune image, aucun son ni aucune base de parties tierce n'est inclus.
+Hors logo fourni, aucune image, aucun son ni aucune base de parties tierce n'est inclus.
 
 POLICES
 Polices du système Android.

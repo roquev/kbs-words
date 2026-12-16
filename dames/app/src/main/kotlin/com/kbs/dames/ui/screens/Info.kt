@@ -39,7 +39,7 @@ fun SettingsScreen(app: AppViewModel) {
     val p = LocalPalette.current
     val s = app.settings
     Page("Paramètres", app::back) {
-        SectionTitle("Thème")
+        SectionTitle("Couleurs de l'application")
         Choices { for (theme in PALETTES) Chip(theme.label, theme.id == s.theme, { app.update { it.copy(theme = theme.id) } }) }
         SectionTitle("Variante par défaut")
         VariantPicker(Variant.valueOf(s.variant)) { v -> app.update { it.copy(variant = v.name) } }
@@ -56,6 +56,7 @@ fun SettingsScreen(app: AppViewModel) {
             SwitchRow("Écran de lancement", "Le logo à l'ouverture.", s.splash) { on -> app.update { it.copy(splash = on) } }
         }
         SectionTitle("Plateau")
+        FrameButton("Choisir le plateau et les pions", { app.go(Screen.Looks) }, Modifier.fillMaxWidth())
         Panel {
             SwitchRow("Grand plateau", "Jusqu'aux bords de l'écran.", s.largeBoard) { on -> app.update { it.copy(largeBoard = on) } }
             SwitchRow("Numéros des cases", "Notation officielle.", s.coordinates) { on -> app.update { it.copy(coordinates = on) } }

@@ -202,7 +202,7 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
                 boardArea(Modifier.fillMaxHeight().aspectRatio(1f))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Header(game.variant.label, app::back)
+                    Header(game.variant.label, app::back) { FrameButton("Décor", { app.go(Screen.Looks) }) }
                     PlayerBar(vm, game, bottom.other)
                     PlayerBar(vm, game, bottom)
                     controls()
@@ -210,7 +210,7 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
             }
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Header(game.variant.label, app::back)
+                Header(game.variant.label, app::back) { FrameButton("Décor", { app.go(Screen.Looks) }) }
                 Column(Modifier.padding(horizontal = 10.dp)) { PlayerBar(vm, game, bottom.other) }
                 boardArea(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 6.dp).aspectRatio(1f))
                 Column(Modifier.padding(horizontal = 10.dp).heightIn(min = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

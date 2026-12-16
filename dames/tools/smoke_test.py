@@ -175,7 +175,47 @@ def play_one(colour, drag=False):
     return False
 
 
+def looks():
+    """Choisit des décors et des pions différents, et vérifie que le choix est retenu."""
+    print("--- Plateaux et pions")
+    top()
+    if not tap("Plateaux & pions", scrolls=3):
+        return
+    time.sleep(2)
+    expect("Obsidienne & Or", "décor par défaut", 0)
+    shot("plateaux")
+    for board, pieces in (("Marbre royal", "Joyau"), ("Héritage", "Laurier"), ("Lapis-lazuli", "Grand classique")):
+        top()
+        if not (tap(pieces, scrolls=8) and tap(board, scrolls=8)):
+            continue
+        top()
+        time.sleep(1.5)
+        expect(f"{board} · {pieces}", "choix retenu", 0)
+        shot("plateau_" + board.split()[0].lower())
+    launch()
+    top()
+    expect("Lapis-lazuli · Grand classique", "choix conservé après redémarrage", 4)
+    top()
+    if tap("JOUER MAINTENANT"):
+        time.sleep(2)
+        shot("partie_lapis")
+        if tap("Décor", scrolls=0):
+            tap("Sceau KBS", scrolls=8)
+            top()
+            tap("Ébène & érable", scrolls=8)
+            tap("‹", scrolls=8, required=False) or adb("shell", "input", "keyevent", "KEYCODE_BACK")
+            time.sleep(2)
+            top()
+            if len(squares()) == 50:
+                print("OK : retour à la partie après le changement de décor")
+            else:
+                failures.append("décor : la partie n'est pas revenue après le changement")
+            shot("partie_ebene")
+    launch()
+
+
 def scenario():
+    looks()
     top()
     # Partie rapide contre l'IA.
     if not tap("JOUER MAINTENANT"):

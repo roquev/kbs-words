@@ -68,6 +68,10 @@ import com.kbs.dames.ui.components.Panel
 import com.kbs.dames.ui.components.SectionTitle
 import com.kbs.dames.ui.components.SwitchRow
 import com.kbs.dames.ui.components.drawPiece
+import com.kbs.dames.ui.components.LocalAppearance
+import com.kbs.dames.ui.components.pieceArt
+import com.kbs.dames.ui.components.boardLook
+import com.kbs.dames.ui.components.pieceLook
 import com.kbs.dames.ui.components.stoneBackground
 import com.kbs.dames.ui.theme.LocalPalette
 import kotlinx.coroutines.delay
@@ -206,6 +210,20 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
                 }
             }
 
+            Panel(onClick = { app.go(Screen.Looks) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Plateaux & pions", color = p.champagne, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${boardLook(app.settings.board).label} · ${pieceLook(app.settings.pieces).label}",
+                            color = p.muted, style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    PieceIcon(Piece.GOLD_KING, 40)
+                    PieceIcon(Piece.BLACK_KING, 40)
+                }
+            }
+
             val halls = listOf(
                 Triple("Contre l'IA", "Grand Maître KBS") { app.go(Screen.Setup("SOLO")) },
                 Triple("Duel", "Même téléphone") { app.go(Screen.Setup("DUEL")) },
@@ -239,7 +257,8 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
 /** Petit pion illustratif. */
 @Composable
 fun PieceIcon(piece: Piece, size: Int = 36) {
-    Canvas(Modifier.size(size.dp)) { drawPiece(piece, center, this.size.minDimension * 0.42f, 1f) }
+    val art = pieceArt(LocalAppearance.current.pieces)
+    Canvas(Modifier.size(size.dp)) { drawPiece(art, piece, center, this.size.minDimension * 0.42f, 1f) }
 }
 
 @Composable
