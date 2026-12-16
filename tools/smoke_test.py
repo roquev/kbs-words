@@ -81,6 +81,39 @@ def visible():
     return [text for text, _, _ in dump() if text]
 
 
+def density():
+    values = re.findall(r"density: (\d+)", adb("shell", "wm", "density"))
+    return int(values[-1]) / 160 if values else 2.75
+
+
+def game_button(label, column, opens):
+    """Touche un bouton de la seconde rangée de l'écran de jeu et vérifie ce qu'il ouvre.
+
+    Sur certaines versions d'Android, uiautomator ne donne aucune position pour les éléments situés
+    tout en bas de l'écran. Le bouton est alors touché d'après la première rangée, et seule
+    l'ouverture de la boîte de dialogue attendue prouve qu'il est bien là.
+    """
+    point = find(label, scrolls=0)
+    how = "par son libellé"
+    if point is None:
+        anchor = find("Reprendre", scrolls=0)
+        if anchor is None:
+            failures.append(f"bouton {label} : écran de jeu introuvable")
+            return False
+        d = density()
+        margin, gap = 6 * d, 6 * d
+        unit = (WIDTH - 2 * margin - 3 * gap) / 3.8
+        x = margin + column * (unit + gap) + unit * (0.4 if column == 3 else 0.5)
+        point, how = (int(x), int(anchor[1] + 54 * d)), "par sa position"
+    adb("shell", "input", "tap", str(point[0]), str(point[1]))
+    time.sleep(2)
+    opened = any(opens in t for t in visible())
+    print(f"BOUTON {label} touché {how} en {point} : {'ouvre' if opened else 'N OUVRE PAS'} « {opens} »")
+    if not opened:
+        failures.append(f"bouton {label} : « {opens} » ne s'ouvre pas")
+    return opened
+
+
 def report(name, wait=2.0, expect=()):
     """Capture l'écran, écrit ses textes dans le journal et vérifie que l'application tourne."""
     global shots
@@ -123,17 +156,14 @@ def game():
     if not wait_for("Sac", 60):
         failures.append("la partie ne s'ouvre pas")
     report("partie", wait=8, expect=["Sac"])
-    print(f"  positions : {layout()}")
-    if tap("Génie", scrolls=0, required=False):
+    if game_button("Génie", 2, "Solution complète"):
         tap("Solution complète", scrolls=0)
         report("genie", wait=8, expect=["Génie KBS"])
         tap("Compris", scrolls=0)
-    else:
-        failures.append("bouton Génie absent au tour du joueur")
-    if tap("Passer", scrolls=0):
+    if game_button("Passer", 1, "Passer votre tour"):
         tap("Passer", scrolls=0)
         report("apres_passe", wait=12)
-    if tap("Plus", scrolls=0):
+    if game_button("Plus", 3, "Lettres restantes"):
         report("menu_partie", expect=["Lettres restantes"])
         tap("Fermer", scrolls=0)
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
