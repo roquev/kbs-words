@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Kbs" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/kbs_black</item>
+        <item name="android:statusBarColor">@color/kbs_black</item>
+        <item name="android:navigationBarColor">@color/kbs_black</item>
+        <item name="android:colorAccent">@color/kbs_gold</item>
+    </style>
+</resources>

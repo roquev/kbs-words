@@ -1,0 +1,28 @@
+KBS WORDS – L'Empire des Mots. Une création originale de K.B.SYLVESTRE.
+Le nom, le logo KBS et les éléments graphiques et sonores du jeu appartiennent à leur créateur. KBS WORDS n'est affilié à aucun autre jeu de lettres ni à son éditeur.
+
+Les mots, définitions et synonymes proviennent des ressources libres ci-dessous. Elles ont été transformées pour le jeu (formes fléchies développées, mots filtrés, format compact) par le script tools/build_lexicons.py, fourni avec le code source.
+
+FRANÇAIS – Dictionnaire orthographique « Dictionnaires français » 7.7, Olivier R., Grammalecte (https://grammalecte.net/), distribué avec LibreOffice. Licence Mozilla Public License 2.0 (https://www.mozilla.org/MPL/2.0/).
+
+FRANÇAIS – Dictionnaire des synonymes français MyThes 2.3, Frédéric Labbé, Dicollecte / Grammalecte. Licence GNU LGPL 2.1 ou ultérieure (https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html).
+
+FRANÇAIS – WOLF, WordNet Libre du Français (Benoît Sagot, http://alpage.inria.fr/~sagot/wolf-en.html), via Open Multilingual Wordnet. Licence CeCILL-C (https://cecill.info/licences/Licence_CeCILL-C_V1-en.html).
+
+ENGLISH – Hunspell dictionaries en_US (derived from SCOWL, http://wordlist.sourceforge.net) and en_GB (LGPL), distributed with LibreOffice. SCOWL is Copyright Kevin Atkinson and others; permission to use, copy, modify, distribute and sell it is granted provided that the copyright notices are preserved.
+
+ENGLISH – Open English WordNet (https://en-word.net/), Creative Commons Attribution 4.0, derived from Princeton WordNet under the WordNet License. Attribution: Princeton WordNet and the Open English WordNet team. English thesaurus th_en_US_v2 based on WordNet, Copyright Princeton University, WordNet License.
+
+ESPAÑOL – Diccionario ortográfico es_ES del proyecto RLA-ES (Recursos Lingüísticos Abiertos del Español), distributed with LibreOffice. Tri-licence GPL 3+, LGPL 3+ ou MPL 1.1+ ; utilisé ici sous MPL 1.1 (https://www.mozilla.org/MPL/1.1/).
+
+ESPAÑOL – Tesauro OpenThesaurus-es pour LibreOffice (Marcelo Garrone et contributeurs). Licence GNU LGPL 2.1.
+
+ESPAÑOL – Multilingual Central Repository (http://adimen.si.ehu.es/web/MCR/), via Open Multilingual Wordnet. Licence Creative Commons Attribution 3.0.
+
+FRÉQUENCES DES MOTS – FrequencyWords, Hermit Dave (https://github.com/hermitdave/FrequencyWords), listes issues d'OpenSubtitles. Contenu sous Creative Commons Attribution – Partage dans les mêmes conditions 4.0. Les classes de fréquence dérivées, contenues dans les fichiers lex/*.kbslex, sont partagées sous la même licence.
+
+LOGICIELS – Android Jetpack (Compose, Room, DataStore, Lifecycle, Activity) et Kotlin, kotlinx.coroutines : Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+
+SONS ET ILLUSTRATIONS – Sons synthétisés et emblèmes des trophées créés pour KBS WORDS.
+
+Les textes complets des licences sont disponibles aux adresses indiquées.

@@ -1,0 +1,407 @@
+package com.kbs.words.ui.game
+
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.kbs.words.audio.Sound
+import com.kbs.words.engine.Board
+import com.kbs.words.engine.HintLevel
+import com.kbs.words.engine.RuleError
+import com.kbs.words.ui.AppViewModel
+import com.kbs.words.ui.Screen
+import com.kbs.words.ui.components.BoardView
+import com.kbs.words.ui.components.FrameButton
+import com.kbs.words.ui.components.GoldButton
+import com.kbs.words.ui.components.Header
+import com.kbs.words.ui.components.Monogram
+import com.kbs.words.ui.theme.LocalPalette
+import kotlinx.coroutines.delay
+
+private data class PlayerRow(val name: String, val score: Int, val current: Boolean, val tiles: Int)
+
+private enum class Dialog { NONE, EXCHANGE, PASS, RESIGN, HINT, MORE, BAG }
+
+@Composable
+fun GameScreen(app: AppViewModel, vm: GameViewModel) {
+    val palette = LocalPalette.current
+    val game = vm.game
+    val view = LocalView.current
+    val settings = app.settings
+    vm.settings = settings
+
+    LaunchedEffect(vm.result) {
+        if (vm.result != null) app.replace(Screen.Result)
+    }
+    val lifecycle = LocalLifecycleOwner.current
+    LaunchedEffect(vm.version, lifecycle) {
+        if (vm.timed) {
+            lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    delay(1000)
+                    vm.tick()
+                }
+            }
+        }
+    }
+
+    if (game == null) {
+        Box(Modifier.fillMaxSize().background(palette.background), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                if (vm.loading) {
+                    CircularProgressIndicator(color = palette.primary)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Préparation de la partie…", color = palette.text)
+                } else {
+                    Text("Aucune partie en cours.", color = palette.text)
+                    Spacer(Modifier.height(12.dp))
+                    GoldButton("Accueil", { app.home() })
+                }
+            }
+        }
+        return
+    }
+
+    val version = vm.version
+    var dialog by remember(version) { mutableStateOf(Dialog.NONE) }
+    val language = game.language
+    // Copies immuables : l'écran se redessine à chaque version de la partie.
+    val board: Board = remember(game, version) { game.board.copy() }
+    val rows = remember(game, version) {
+        game.players.mapIndexed { i, p -> PlayerRow(p.name, p.score, i == game.current, p.rack.size) }
+    }
+    val bagSize = remember(game, version) { game.bag.size }
+    val placer = vm.placer
+    val preview = vm.preview()
+
+    fun tap() {
+        app.app.sounds.play(Sound.TAP)
+        if (settings.vibration) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+    }
+
+    val boardView: @Composable (Modifier) -> Unit = { modifier ->
+        BoardView(
+            board = board,
+            language = language,
+            viewport = vm.viewport,
+            modifier = modifier,
+            pending = placer.boardTiles(),
+            last = vm.lastCells,
+            hint = vm.hint?.cells?.toSet() ?: emptySet(),
+            letterScale = settings.letterScale,
+            animate = settings.animations,
+            onTap = { if (placer.tapCell(it)) tap() },
+            onDragStart = { cell, position -> placer.startDragCell(cell, position) },
+            onDrag = { placer.dragPosition = it },
+            onDragEnd = {
+                placer.drop(vm.viewport)
+                tap()
+            },
+        )
+    }
+
+    val scores: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (row in rows) {
+                val shape = RoundedCornerShape(12.dp)
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .clip(shape)
+                        .background(palette.surface)
+                        .border(if (row.current) 2.dp else 1.dp, if (row.current) palette.bright else palette.boardFrame, shape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(row.name, color = palette.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(row.score.toString(), color = palette.champagne, style = MaterialTheme.typography.titleLarge)
+                }
+            }
+        }
+    }
+
+    val status: @Composable () -> Unit = {
+        val text = when {
+            vm.message.isNotEmpty() -> vm.message
+            vm.thinking -> "${game.currentPlayer.name} réfléchit…"
+            preview != null && preview.words.isNotEmpty() -> {
+                val words = preview.words.joinToString(", ") { it.text(language) }
+                val validity = when {
+                    !settings.aids || !vm.hintsAllowed -> ""
+                    preview.ok -> " ✓"
+                    preview.error == RuleError.INVALID_WORD -> " ✗ mot non reconnu"
+                    else -> " — ${preview.error.message}"
+                }
+                "$words · ${preview.score} pts$validity"
+            }
+            preview != null && !preview.ok -> preview.error.message
+            vm.lastEvent.isNotEmpty() -> vm.lastEvent
+            game.history.isEmpty() -> "Le premier mot passe par l'étoile centrale."
+            else -> "À vous de jouer."
+        }
+        Text(
+            text,
+            color = if (vm.message.isNotEmpty()) palette.bright else palette.text,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+        )
+    }
+
+    val controls: @Composable () -> Unit = {
+        RackView(placer, language, vm.viewport, vm.rackVisible, settings.letterScale, onSound = { tap() })
+        Spacer(Modifier.height(6.dp))
+        val can = vm.canAct
+        val spacing = Arrangement.spacedBy(6.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+            FrameButton("Reprendre", { placer.recallAll(); vm.message = ""; tap() }, Modifier.weight(1f), can && placer.pending.isNotEmpty())
+            GoldButton("Valider", { vm.validate() }, Modifier.weight(1.3f), can && placer.pending.isNotEmpty())
+            FrameButton("Mélanger", { placer.shuffle(); app.app.sounds.play(Sound.SHUFFLE) }, Modifier.weight(1f), can)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+            FrameButton("Échanger", { dialog = Dialog.EXCHANGE }, Modifier.weight(1f), can && bagSize >= 7)
+            FrameButton("Passer", { dialog = Dialog.PASS }, Modifier.weight(1f), can)
+            if (vm.hintsAllowed) {
+                FrameButton("Génie", { dialog = Dialog.HINT }, Modifier.weight(1f), can && !vm.hintBusy)
+            }
+            FrameButton("Plus", { dialog = Dialog.MORE }, Modifier.weight(0.8f))
+        }
+    }
+
+    val timer = if (vm.timed) String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60) else ""
+
+    Box(Modifier.fillMaxSize().background(palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val landscape = maxWidth > maxHeight
+            if (landscape) {
+                Row(Modifier.fillMaxSize().padding(6.dp)) {
+                    Box(Modifier.fillMaxHeight().weight(1f), contentAlignment = Alignment.Center) { boardView(Modifier) }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Header(if (timer.isEmpty()) "Sac : $bagSize" else "Sac : $bagSize · $timer", { app.home() })
+                        scores()
+                        status()
+                        controls()
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
+                    Header(if (timer.isEmpty()) "Sac : $bagSize lettres" else "Sac : $bagSize · $timer", { app.home() }) {
+                        Monogram(36.dp)
+                    }
+                    scores()
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                        boardView(Modifier)
+                    }
+                    status()
+                    controls()
+                    Spacer(Modifier.height(6.dp))
+                }
+            }
+        }
+
+        if (vm.handoff) {
+            Column(
+                Modifier.fillMaxSize().background(palette.background).clickable(enabled = false) {}.padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Monogram(160.dp)
+                Spacer(Modifier.height(20.dp))
+                Text("Passez l'appareil à", color = palette.muted, style = MaterialTheme.typography.bodyLarge)
+                Text(game.currentPlayer.name, color = palette.champagne, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center)
+                if (vm.lastEvent.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(vm.lastEvent, color = palette.text, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(28.dp))
+                GoldButton("Montrer mes lettres", { vm.reveal() }, Modifier.fillMaxWidth())
+                Spacer(Modifier.height(10.dp))
+                FrameButton("Quitter (partie sauvegardée)", { app.home() }, Modifier.fillMaxWidth())
+            }
+        }
+
+        DragOverlay(placer, language, settings.letterScale)
+    }
+
+    BlankDialog(placer, language)
+
+    when (dialog) {
+        Dialog.EXCHANGE -> ExchangeDialog(vm, placer, language) { dialog = Dialog.NONE }
+        Dialog.PASS -> Confirm("Passer votre tour ?", "Vous ne marquez aucun point ce tour.", "Passer", { dialog = Dialog.NONE }) {
+            vm.pass()
+        }
+        Dialog.RESIGN -> Confirm("Abandonner la partie ?", "La partie sera terminée et comptée comme perdue.", "Abandonner", { dialog = Dialog.NONE }) {
+            vm.resign()
+        }
+        Dialog.HINT -> AlertDialog(
+            onDismissRequest = { dialog = Dialog.NONE },
+            title = { Text("Génie KBS") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Choisissez la force de l'indice.")
+                    for (level in HintLevel.entries) {
+                        FrameButton(level.label, { dialog = Dialog.NONE; vm.askHint(level) }, Modifier.fillMaxWidth())
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Fermer") } },
+        )
+        Dialog.MORE -> AlertDialog(
+            onDismissRequest = { dialog = Dialog.NONE },
+            title = { Text("Partie") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val wide = Modifier.fillMaxWidth()
+                    FrameButton("Lettres restantes", { dialog = Dialog.BAG }, wide)
+                    if (vm.aiExplanation != null) {
+                        FrameButton("Pourquoi ce coup de l'IA ?", { vm.moveReview = vm.aiExplanation; dialog = Dialog.NONE }, wide)
+                    }
+                    if (vm.canReview && vm.hintsAllowed) {
+                        FrameButton("Analyser mon dernier coup", { vm.reviewLast(); dialog = Dialog.NONE }, wide)
+                    }
+                    FrameButton("Règles", { dialog = Dialog.NONE; app.go(Screen.Rules) }, wide)
+                    FrameButton("Quitter (partie sauvegardée)", { dialog = Dialog.NONE; app.home() }, wide)
+                    FrameButton("Abandonner", { dialog = Dialog.RESIGN }, wide, vm.canAct)
+                }
+            },
+            confirmButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Fermer") } },
+        )
+        Dialog.BAG -> {
+            val viewer = game.viewFor(vm.viewer)
+            AlertDialog(
+                onDismissRequest = { dialog = Dialog.NONE },
+                title = { Text("Lettres non vues") },
+                text = {
+                    val lines = (0 until language.size).filter { viewer.unseen[it] > 0 }
+                        .joinToString("   ") { "${language.symbol(it)} ${viewer.unseen[it]}" }
+                    Text("$lines\nJokers : ${viewer.unseen[31]}\n\nCes lettres sont dans le sac (${viewer.bagSize}) ou chez vos adversaires.")
+                },
+                confirmButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Fermer") } },
+            )
+        }
+        Dialog.NONE -> {}
+    }
+
+    vm.hint?.let { hint ->
+        AlertDialog(
+            onDismissRequest = { vm.closeHint() },
+            title = { Text("Génie KBS") },
+            text = { Text(hint.text) },
+            confirmButton = { TextButton(onClick = { vm.closeHint() }) { Text("Compris") } },
+        )
+    }
+    vm.moveReview?.let { text ->
+        AlertDialog(
+            onDismissRequest = { vm.moveReview = null },
+            title = { Text("Analyse") },
+            text = { Text(text) },
+            confirmButton = { TextButton(onClick = { vm.moveReview = null }) { Text("Fermer") } },
+        )
+    }
+}
+
+@Composable
+private fun Confirm(title: String, text: String, action: String, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text(title) },
+        text = { Text(text) },
+        confirmButton = { TextButton(onClick = { dismiss(); confirm() }) { Text(action) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Annuler") } },
+    )
+}
+
+@Composable
+private fun ExchangeDialog(
+    vm: GameViewModel,
+    placer: Placer,
+    language: com.kbs.words.engine.Language,
+    dismiss: () -> Unit,
+) {
+    var chosen by remember { mutableStateOf(emptySet<Int>()) }
+    val palette = LocalPalette.current
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("Échanger des lettres") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Touchez les lettres à remettre dans le sac. L'échange remplace votre tour.")
+                for (row in placer.items.toList().chunked(4)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (item in row) {
+                            val on = item.id in chosen
+                            val shape = RoundedCornerShape(10.dp)
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .height(52.dp)
+                                    .clip(shape)
+                                    .background(if (on) palette.primary else palette.surface)
+                                    .border(1.dp, palette.primary, shape)
+                                    .clickable { chosen = if (on) chosen - item.id else chosen + item.id },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    language.symbol(item.tile),
+                                    color = if (on) palette.background else palette.champagne,
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                            }
+                        }
+                        repeat(4 - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = chosen.isNotEmpty(), onClick = { dismiss(); vm.exchange(chosen) }) {
+                Text("Échanger ${chosen.size}")
+            }
+        },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Annuler") } },
+    )
+}
