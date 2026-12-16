@@ -184,7 +184,7 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FrameButton("Nulle", { confirm = "draw" }, Modifier.weight(1f))
                 FrameButton("Abandon", { confirm = "resign" }, Modifier.weight(1f), !vm.aiTurn)
-                if (config.mode != "TOURNAMENT") FrameButton("Recommencer", { confirm = "restart" }, Modifier.weight(1f))
+                if (config.mode != "TOURNAMENT") FrameButton("Rejouer", { confirm = "restart" }, Modifier.weight(1f))
             }
         }
         FrameButton(if (history) "Masquer les coups" else "Coups joués ($moves)", { history = !history }, Modifier.fillMaxWidth())

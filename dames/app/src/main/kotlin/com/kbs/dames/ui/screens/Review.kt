@@ -50,11 +50,12 @@ import com.kbs.dames.ui.components.SectionTitle
 import com.kbs.dames.ui.theme.LocalPalette
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-fun dateText(time: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(time))
+fun dateText(time: Long): String = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT, Locale.FRANCE).format(Date(time))
 
 fun durationText(ms: Long): String {
     val s = ms / 1000

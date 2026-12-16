@@ -1,5 +1,6 @@
 package com.kbs.words.ui.theme
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -126,7 +127,8 @@ fun KbsTheme(settings: Settings, content: @Composable () -> Unit) {
             outline = p.boardFrame, secondary = p.bright,
         )
     }
-    CompositionLocalProvider(LocalPalette provides p) {
+    // Sans surface à la racine, un texte sans couleur explicite serait noir : on fixe celle du thème.
+    CompositionLocalProvider(LocalPalette provides p, LocalContentColor provides p.text) {
         MaterialTheme(colorScheme = scheme, typography = type, content = content)
     }
 }

@@ -53,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private fun line(r: Record) = "${r.played} parties · ${r.wins} V · ${r.draws} N · ${r.losses} D · ${r.winRate} %"
+private fun line(r: Record) = "${r.played} partie(s) · ${r.wins} V · ${r.draws} N · ${r.losses} D · ${r.winRate} %"
 
 @Composable
 fun ProfileScreen(app: AppViewModel) {
