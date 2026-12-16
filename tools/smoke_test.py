@@ -48,6 +48,11 @@ def swipe_up():
     time.sleep(1)
 
 
+def layout():
+    """Position de chaque texte, pour comprendre un élément introuvable ou hors écran."""
+    return " | ".join(f"{t[:24]}@{b[0]},{b[1]}-{b[2]},{b[3]}" for t, _, b in dump() if t)[:2500]
+
+
 def find(label, prefix=False, scrolls=5):
     for attempt in range(scrolls + 1):
         for text, _, b in dump():
@@ -65,6 +70,7 @@ def tap(label, prefix=False, scrolls=5, required=True):
         if required:
             failures.append(f"élément absent : {label}")
             print(f"ABSENT : {label}")
+            print(f"  positions : {layout()}")
         return False
     adb("shell", "input", "tap", str(point[0]), str(point[1]))
     time.sleep(1.5)
@@ -88,7 +94,7 @@ def report(name, wait=2.0, expect=()):
         failures.append(f"arrêt de l'application : {name}")
         print(f"ARRÊT : {name}")
     for wanted in expect:
-        if not any(wanted in t for t in texts):
+        if not any(wanted.lower() in t.lower() for t in texts):
             failures.append(f"{name} : « {wanted} » introuvable")
             print(f"MANQUE {name} : {wanted}")
     return texts
@@ -117,6 +123,7 @@ def game():
     if not wait_for("Sac", 60):
         failures.append("la partie ne s'ouvre pas")
     report("partie", wait=8, expect=["Sac"])
+    print(f"  positions : {layout()}")
     if tap("Génie", scrolls=0, required=False):
         tap("Solution complète", scrolls=0)
         report("genie", wait=8, expect=["Génie KBS"])
@@ -240,6 +247,7 @@ def main():
         return 1
     adb("shell", "cmd", "connectivity", "airplane-mode", "enable")
     print("Mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
+    print(f"Écran : {WIDTH}x{HEIGHT}", adb("shell", "wm", "density").strip())
     adb("logcat", "-c")
     for step in (game, dictionary, menus, duel, training, challenges, tournament, settings):
         print(f"--- {step.__name__}")
