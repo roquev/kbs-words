@@ -55,7 +55,10 @@ import com.kbs.words.ui.components.drawTile
 import com.kbs.words.ui.theme.LocalPalette
 import kotlin.math.roundToInt
 
-/** Chevalet : toucher pour choisir, glisser pour poser ou réordonner. */
+/**
+ * Chevalet : glisser une lettre le long de la rangée pour la ranger, ou vers le plateau pour la poser ;
+ * toucher deux lettres les échange.
+ */
 @Composable
 fun RackView(
     placer: Placer,
@@ -78,6 +81,43 @@ fun RackView(
             .padding(4.dp)
             .onGloballyPositioned {
                 placer.rackRect = Rect(it.positionInRoot(), Size(it.size.width.toFloat(), it.size.height.toFloat()))
+            }
+            .pointerInput(placer, visible) {
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    if (!visible) return@awaitEachGesture
+                    val slot = (down.position.x / (size.width / 7f)).toInt()
+                    val item = placer.items.getOrNull(slot) ?: return@awaitEachGesture
+                    if (placer.isUsed(item.id)) return@awaitEachGesture
+                    down.consume()
+                    var moved = Offset.Zero
+                    var dragging = false
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        val position = placer.rackRect.topLeft + change.position
+                        if (!change.pressed) {
+                            // La tuile tombe là où le doigt se lève, pas au dernier mouvement reçu.
+                            if (dragging) placer.dragTo(position, viewport)
+                            break
+                        }
+                        moved += change.positionChange()
+                        if (!dragging && moved.getDistance() > viewConfiguration.touchSlop) {
+                            dragging = placer.startDragItem(item.id, position)
+                        }
+                        if (dragging) {
+                            placer.dragTo(position, viewport)
+                            change.consume()
+                        }
+                    }
+                    if (dragging) {
+                        placer.drop(viewport)
+                        onSound()
+                    } else if (moved.getDistance() <= viewConfiguration.touchSlop) {
+                        placer.tapItem(item.id)
+                        onSound()
+                    }
+                }
             },
         horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
@@ -86,7 +126,7 @@ fun RackView(
             Box(Modifier.weight(1f).aspectRatio(0.95f)) {
                 if (item != null && visible && !placer.isUsed(item.id)) {
                     key(item.id) {
-                        RackTileView(placer, language, viewport, item, letterScale, onSound)
+                        RackTileView(placer, language, item, letterScale)
                     }
                 } else if (item != null && !visible) {
                     // Dos de tuile : les lettres restent secrètes.
@@ -101,18 +141,10 @@ fun RackView(
 }
 
 @Composable
-private fun RackTileView(
-    placer: Placer,
-    language: Language,
-    viewport: BoardViewport,
-    item: RackItem,
-    letterScale: Float,
-    onSound: () -> Unit,
-) {
+private fun RackTileView(placer: Placer, language: Language, item: RackItem, letterScale: Float) {
     val palette = LocalPalette.current
     val skin = tileArt(LocalAppearance.current.tiles)
     val measurer = rememberTextMeasurer()
-    var origin by remember { mutableStateOf(Offset.Zero) }
     val selected = placer.selected == item.id
     val dragged = placer.drag?.itemId == item.id
     val name = if (item.tile == BLANK) "joker" else "${language.symbol(item.tile)}, ${language.value(item.tile)} points"
@@ -121,42 +153,7 @@ private fun RackTileView(
             .fillMaxSize()
             .padding(2.dp)
             .alpha(if (dragged) 0.25f else 1f)
-            .semantics { contentDescription = "Lettre $name" }
-            .onGloballyPositioned { origin = it.positionInRoot() }
-            .pointerInput(item.id) {
-                awaitEachGesture {
-                    val down = awaitFirstDown()
-                    down.consume()
-                    var moved = Offset.Zero
-                    var dragging = false
-                    var last = down.position
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        if (!change.pressed) {
-                            // La tuile tombe là où le doigt se lève, pas au dernier mouvement reçu.
-                            if (dragging) placer.dragPosition = origin + change.position
-                            break
-                        }
-                        moved += change.positionChange()
-                        last = change.position
-                        if (!dragging && moved.getDistance() > viewConfiguration.touchSlop) {
-                            dragging = placer.startDragItem(item.id, origin + last)
-                        }
-                        if (dragging) {
-                            placer.dragPosition = origin + last
-                            change.consume()
-                        }
-                    }
-                    if (dragging) {
-                        placer.drop(viewport)
-                        onSound()
-                    } else if (moved.getDistance() <= viewConfiguration.touchSlop) {
-                        placer.tapItem(item.id)
-                        onSound()
-                    }
-                }
-            },
+            .semantics { contentDescription = "Lettre $name" },
     ) {
         val side = minOf(size.width, size.height) * if (selected) 1f else 0.93f
         drawTile(
@@ -191,10 +188,13 @@ fun DragOverlay(placer: Placer, language: Language, letterScale: Float) {
                 Modifier
                     .offset {
                         val p = placer.dragPosition - origin
-                        IntOffset(
-                            (p.x - side.toPx() / 2).roundToInt(),
-                            (p.y - placer.lift - side.toPx() / 2).roundToInt(),
-                        )
+                        // Au-dessus du chevalet, la tuile glisse le long de la rangée.
+                        val top = if (placer.hovering) {
+                            placer.rackRect.top - origin.y - side.toPx() * 3 / 4
+                        } else {
+                            p.y - placer.lift - side.toPx() / 2
+                        }
+                        IntOffset((p.x - side.toPx() / 2).roundToInt(), top.roundToInt())
                     }
                     .size(side),
             ) {

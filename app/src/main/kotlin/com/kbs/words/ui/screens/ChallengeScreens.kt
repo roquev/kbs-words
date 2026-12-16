@@ -223,7 +223,7 @@ fun PuzzleScreen(app: AppViewModel, puzzle: PuzzleViewModel) {
                 animate = app.settings.animations,
                 onTap = { if (placer.tapCell(it)) app.app.sounds.play(Sound.TAP) },
                 onDragStart = { cell, position -> placer.startDragCell(cell, position) },
-                onDrag = { placer.dragPosition = it },
+                onDrag = { placer.dragTo(it, puzzle.viewport) },
                 onDragEnd = { placer.drop(puzzle.viewport) },
             )
             RackView(placer, challenge.language, puzzle.viewport, true, app.settings.letterScale)

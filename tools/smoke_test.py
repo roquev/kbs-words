@@ -164,6 +164,53 @@ def place_word(word, column, row, vertical):
         failures.append("glisser-déposer : aucune lettre posée en glissant")
 
 
+def rack():
+    """Lettres du chevalet de gauche à droite : (lettre, centre, hauteur de la case)."""
+    found = []
+    for t, _, b in dump():
+        if t.startswith("Lettre ") and b[2] > b[0]:
+            found.append((b[0], t.split(",")[0][7:], ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2), b[3] - b[1]))
+    return [(letter, centre, height) for _, letter, centre, height in sorted(found)]
+
+
+def arrange_rack():
+    """Range les lettres sans les poser : glisser sur la rangée, glisser plus bas, toucher deux lettres."""
+    tiles = rack()
+    if len(tiles) != 7:
+        failures.append(f"chevalet : {len(tiles)} lettres visibles au lieu de 7")
+        return
+    letters = [t[0] for t in tiles]
+    centres = [t[1] for t in tiles]
+    height = tiles[0][2]
+
+    def check(expected, how):
+        nonlocal letters
+        time.sleep(1.2)
+        now = [t[0] for t in rack()]
+        print(f"CHEVALET {how} : {''.join(letters)} -> {''.join(now)}")
+        if now != expected:
+            failures.append(f"chevalet {how} : {now} au lieu de {expected}")
+        letters = now
+
+    def swipe(start, end):
+        adb("shell", "input", "swipe", str(start[0]), str(start[1]), str(end[0]), str(end[1]), "700")
+
+    expected = letters[1:4] + letters[:1] + letters[4:]
+    swipe(centres[0], centres[3])
+    check(expected, "glisser sur la rangée")
+    # Le doigt finit sous le chevalet : c'est là qu'il se trouve quand on vise avec la tuile tenue au-dessus.
+    below = (centres[0][0], int(centres[0][1] + min(height, 56 * density())))
+    expected = letters[6:] + letters[:6]
+    swipe(centres[6], below)
+    check(expected, "glisser sous la rangée")
+    expected = list(letters)
+    expected[1], expected[4] = expected[4], expected[1]
+    for i in (1, 4):
+        adb("shell", "input", "tap", str(centres[i][0]), str(centres[i][1]))
+        time.sleep(0.8)
+    check(expected, "toucher deux lettres")
+
+
 def play_hinted_word():
     """Demande la solution au Génie, pose le mot à la main et vérifie le score obtenu."""
     if not game_button("Génie", 2, "Solution complète"):
@@ -231,6 +278,8 @@ def game():
     if not wait_for("Sac", 60):
         failures.append("la partie ne s'ouvre pas")
     report("partie", wait=8, expect=["Sac"])
+    arrange_rack()
+    report("chevalet_range")
     play_hinted_word()
     if game_button("Passer", 1, "Passer votre tour"):
         tap("Passer", scrolls=0)

@@ -132,7 +132,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             animate = settings.animations,
             onTap = { if (placer.tapCell(it)) tap() },
             onDragStart = { cell, position -> placer.startDragCell(cell, position) },
-            onDrag = { placer.dragPosition = it },
+            onDrag = { placer.dragTo(it, vm.viewport) },
             onDragEnd = {
                 placer.drop(vm.viewport)
                 tap()
@@ -164,6 +164,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         val text = when {
             vm.message.isNotEmpty() -> vm.message
             vm.thinking -> "${game.currentPlayer.name} réfléchit…"
+            placer.selected != null -> "Touchez une case, ou une autre lettre pour échanger."
             preview != null && preview.words.isNotEmpty() -> {
                 val words = preview.words.joinToString(", ") { it.text(language) }
                 val validity = when {

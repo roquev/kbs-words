@@ -37,6 +37,11 @@ class Placer {
     var dragPosition by mutableStateOf(Offset.Zero)
     var blankRequest by mutableStateOf<BlankRequest?>(null)
         private set
+    /** Vrai tant que la tuile glissée vise le chevalet : les autres lettres s'écartent. */
+    var hovering by mutableStateOf(false)
+        private set
+    /** Place qu'occupait sur le chevalet la lettre en cours de glissement. */
+    private var home = -1
     var enabled by mutableStateOf(true)
 
     /** Zone du chevalet à l'écran et hauteur de la tuile tenue au-dessus du doigt. */
@@ -62,14 +67,29 @@ class Placer {
 
     private fun free(cell: Int): Boolean = board.isEmpty(cell) && pending.none { it.cell == cell }
 
+    /** Touche une lettre : la poser, la choisir, ou l'échanger avec la lettre déjà choisie. */
     fun tapItem(id: Int) {
         if (!enabled || isUsed(id)) return
         val target = cursor
+        val first = selected
         if (target != null && free(target)) {
             place(id, target)
+        } else if (first != null && first != id && !isUsed(first)) {
+            swap(first, id)
+            selected = null
         } else {
-            selected = if (selected == id) null else id
+            selected = if (first == id) null else id
         }
+    }
+
+    private fun swap(first: Int, second: Int) {
+        val a = items.indexOfFirst { it.id == first }
+        val b = items.indexOfFirst { it.id == second }
+        if (a < 0 || b < 0) return
+        val kept = items[a]
+        items[a] = items[b]
+        items[b] = kept
+        writeBack()
     }
 
     fun tapCell(cell: Int): Boolean {
@@ -121,6 +141,7 @@ class Placer {
         cursor = null
         blankRequest = null
         drag = null
+        hovering = false
     }
 
     fun shuffle() {
@@ -137,6 +158,7 @@ class Placer {
         selected = null
         cursor = null
         dragPosition = position
+        home = items.indexOfFirst { it.id == id }
         drag = Drag(id, -1)
         return true
     }
@@ -147,26 +169,55 @@ class Placer {
         selected = null
         cursor = null
         dragPosition = position
+        home = items.indexOfFirst { it.id == p.itemId }
         drag = Drag(p.itemId, cell)
         return true
     }
 
-    /** Dépose : sur le chevalet (réordonne ou reprend), sinon sur la case visée. */
+    /** Suit le doigt ; au-dessus du chevalet, la lettre glissée prend déjà sa nouvelle place. */
+    fun dragTo(position: Offset, viewport: BoardViewport) {
+        dragPosition = position
+        val d = drag ?: return
+        hovering = overRack(viewport)
+        if (d.fromCell < 0) moveItem(d.itemId, if (hovering) slotAt(position.x) else home)
+    }
+
+    /**
+     * Vrai si le doigt, ou la tuile tenue au-dessus de lui, vise le chevalet : le doigt peut être sur
+     * le chevalet ou un peu plus bas, tant que la tuile ne vise pas le plateau.
+     */
+    private fun overRack(viewport: BoardViewport): Boolean {
+        val finger = dragPosition
+        if (rackRect.contains(finger)) return true
+        if (viewport.containsRoot(Offset(finger.x, finger.y - lift))) return false
+        return finger.y >= rackRect.top - lift / 4
+    }
+
+    private fun slotAt(x: Float): Int =
+        ((x - rackRect.left) / (rackRect.width / 7f)).toInt().coerceIn(0, maxOf(0, items.size - 1))
+
+    private fun moveItem(id: Int, to: Int) {
+        val from = items.indexOfFirst { it.id == id }
+        if (from < 0 || to < 0 || from == to) return
+        val item = items.removeAt(from)
+        items.add(to.coerceAtMost(items.size), item)
+    }
+
+    /** Dépose : sur le chevalet (range ou reprend la lettre), sinon sur la case visée. */
     fun drop(viewport: BoardViewport) {
         val d = drag ?: return
+        val onRack = overRack(viewport)
         drag = null
+        hovering = false
         val finger = dragPosition
-        if (rackRect.contains(finger)) {
+        if (onRack) {
             if (d.fromCell >= 0) pending.removeAll { it.cell == d.fromCell }
-            val from = items.indexOfFirst { it.id == d.itemId }
-            if (from >= 0) {
-                val to = ((finger.x - rackRect.left) / (rackRect.width / 7f)).toInt()
-                val item = items.removeAt(from)
-                items.add(to.coerceIn(0, items.size), item)
-                writeBack()
-            }
+            moveItem(d.itemId, slotAt(finger.x))
+            writeBack()
             return
         }
+        // Hors du chevalet, son ordre reste celui d'avant le geste.
+        if (d.fromCell < 0) moveItem(d.itemId, home)
         val aim = Offset(finger.x, finger.y - lift)
         if (!viewport.containsRoot(aim)) return
         val cell = viewport.cellAtRoot(aim)
