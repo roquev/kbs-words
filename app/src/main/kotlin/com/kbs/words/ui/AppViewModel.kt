@@ -37,6 +37,7 @@ sealed interface Screen {
     data object Genius : Screen
     data object Settings : Screen
     data object Rules : Screen
+    data object Looks : Screen
     data object Licences : Screen
     data object About : Screen
 }

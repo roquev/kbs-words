@@ -303,6 +303,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                     if (vm.canReview && vm.hintsAllowed) {
                         FrameButton("Analyser mon dernier coup", { vm.reviewLast(); dialog = Dialog.NONE }, wide)
                     }
+                    FrameButton("Plateau et lettres", { dialog = Dialog.NONE; app.go(Screen.Looks) }, wide)
                     FrameButton("Règles", { dialog = Dialog.NONE; app.go(Screen.Rules) }, wide)
                     FrameButton("Quitter (partie sauvegardée)", { dialog = Dialog.NONE; app.home() }, wide)
                     FrameButton("Abandonner", { dialog = Dialog.RESIGN }, wide, vm.canAct)

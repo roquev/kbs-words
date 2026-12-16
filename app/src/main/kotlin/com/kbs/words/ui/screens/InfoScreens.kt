@@ -75,7 +75,10 @@ fun SettingsScreen(app: AppViewModel) {
     }
 
     Page("Paramètres", { app.back() }) {
-        SectionTitle("Thème")
+        SectionTitle("Plateau et lettres")
+        FrameButton("Choisir le plateau et les lettres", { app.go(Screen.Looks) }, Modifier.fillMaxWidth())
+
+        SectionTitle("Couleurs de l'application")
         ChipRow {
             for (p in PALETTES) Chip(p.label, p.id == s.theme, { app.update { it.copy(theme = p.id) } })
         }

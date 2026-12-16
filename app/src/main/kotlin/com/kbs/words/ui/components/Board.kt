@@ -1,5 +1,17 @@
 package com.kbs.words.ui.components
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.Image
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -112,32 +124,50 @@ fun DrawScope.drawTile(
     blank: Boolean,
     letterScale: Float = 1f,
     glow: Color? = null,
+    skin: TileArt? = null,
 ) {
     val radius = CornerRadius(side * 0.16f)
     val depth = side * 0.09f
-    drawRoundRect(Color.Black.copy(alpha = 0.45f), topLeft + Offset(depth * 0.6f, depth), Size(side, side), radius)
-    drawRoundRect(palette.tileEdge, topLeft, Size(side, side), radius)
-    val face = Size(side, side - depth)
-    drawRoundRect(
-        Brush.linearGradient(
-            listOf(palette.tileTop, lerp(palette.tileTop, palette.tileBottom, 0.6f), palette.tileBottom),
-            start = topLeft,
-            end = topLeft + Offset(side, side),
-        ),
-        topLeft,
-        face,
-        radius,
-    )
-    drawRoundRect(
-        Color.White.copy(alpha = 0.35f),
-        topLeft + Offset(side * 0.08f, side * 0.05f),
-        Size(side * 0.84f, side * 0.07f),
-        CornerRadius(side * 0.04f),
-    )
-    if (glow != null) {
-        drawRoundRect(glow, topLeft, Size(side, side), radius, style = Stroke(side * 0.08f))
+    val ink: Color
+    if (skin != null) {
+        // L'image déborde du carré pour l'ombre : le carré de la tuile y mesure 236 sur 256, placé en (10, 8).
+        val full = (side * 256f / 236f).roundToInt()
+        drawImage(
+            skin.image,
+            dstOffset = IntOffset((topLeft.x - side * 10f / 236f).roundToInt(), (topLeft.y - side * 8f / 236f).roundToInt()),
+            dstSize = IntSize(full, full),
+            filterQuality = FilterQuality.Medium,
+        )
+        if (glow != null) {
+            drawRoundRect(glow, topLeft, Size(side, side), radius, style = Stroke(side * 0.08f))
+        }
+        ink = if (blank) skin.look.blankInk else skin.look.ink
+    } else {
+        drawRoundRect(Color.Black.copy(alpha = 0.45f), topLeft + Offset(depth * 0.6f, depth), Size(side, side), radius)
+        drawRoundRect(palette.tileEdge, topLeft, Size(side, side), radius)
+        val face = Size(side, side - depth)
+        drawRoundRect(
+            Brush.linearGradient(
+                listOf(palette.tileTop, lerp(palette.tileTop, palette.tileBottom, 0.6f), palette.tileBottom),
+                start = topLeft,
+                end = topLeft + Offset(side, side),
+            ),
+            topLeft,
+            face,
+            radius,
+        )
+        drawRoundRect(
+            Color.White.copy(alpha = 0.35f),
+            topLeft + Offset(side * 0.08f, side * 0.05f),
+            Size(side * 0.84f, side * 0.07f),
+            CornerRadius(side * 0.04f),
+        )
+        if (glow != null) {
+            drawRoundRect(glow, topLeft, Size(side, side), radius, style = Stroke(side * 0.08f))
+        }
+        val ink = if (blank) lerp(palette.tileText, palette.tripleWord, 0.85f) else palette.tileText
+        ink = if (blank) lerp(palette.tileText, palette.tripleWord, 0.85f) else palette.tileText
     }
-    val ink = if (blank) lerp(palette.tileText, palette.tripleWord, 0.85f) else palette.tileText
     val big = side * (if (letter.length > 1) 0.42f else 0.56f) * letterScale.coerceIn(0.8f, 1.2f)
     centred(
         measurer,
@@ -154,6 +184,9 @@ fun DrawScope.drawTile(
         )
     }
 }
+
+/** Ombre des mentions LD, LT… pour qu'elles restent lisibles sur toutes les matières. */
+private val labelShadow = Shadow(Color.Black.copy(alpha = 0.85f), Offset(0f, 1.5f), 4f)
 
 private fun premiumColor(p: Palette, premium: Premium): Color = when (premium) {
     Premium.DL -> p.doubleLetter
@@ -184,6 +217,9 @@ fun BoardView(
     onDragEnd: () -> Unit = {},
 ) {
     val palette = LocalPalette.current
+    val appearance = LocalAppearance.current
+    val art = if (appearance.flat) null else boardArt(appearance.board)
+    val skin = tileArt(appearance.tiles)
     val measurer = rememberTextMeasurer(cacheSize = 96)
     val tap by rememberUpdatedState(onTap)
     val dragStart by rememberUpdatedState(onDragStart)
@@ -199,9 +235,13 @@ fun BoardView(
         }
     }
 
+    BoxWithConstraints(modifier.aspectRatio(1f)) {
+    val border = if (art == null) 0.dp else with(LocalDensity.current) { (constraints.maxWidth * BOARD_FRAME).toDp() }
+    if (art != null) Image(BitmapPainter(art.frame), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
     Canvas(
-        modifier
-            .aspectRatio(1f)
+        Modifier
+            .matchParentSize()
+            .padding(border)
             .clipToBounds()
             .semantics { contentDescription = "Plateau de jeu 15 par 15" }
             .onGloballyPositioned {
@@ -279,6 +319,10 @@ fun BoardView(
             scale(viewport.scale, viewport.scale, Offset.Zero)
         }) {
             val gap = cell * 0.05f
+            if (art != null) {
+                val whole = size.width.roundToInt()
+                drawImage(art.cells, dstSize = IntSize(whole, whole), filterQuality = FilterQuality.Medium)
+            }
             for (index in 0 until SIZE * SIZE) {
                 val row = index / SIZE
                 val col = index % SIZE
@@ -286,28 +330,35 @@ fun BoardView(
                 val side = cell - 2 * gap
                 val premium = Layout.premium(index)
                 val color = premiumColor(palette, premium)
-                drawRoundRect(
-                    Brush.verticalGradient(
-                        listOf(lerp(color, Color.White, 0.07f), color, lerp(color, Color.Black, 0.18f)),
-                        startY = topLeft.y,
-                        endY = topLeft.y + side,
-                    ),
-                    topLeft,
-                    Size(side, side),
-                    CornerRadius(cell * 0.12f),
-                )
+                if (art == null) {
+                    drawRoundRect(
+                        Brush.verticalGradient(
+                            listOf(lerp(color, Color.White, 0.07f), color, lerp(color, Color.Black, 0.18f)),
+                            startY = topLeft.y,
+                            endY = topLeft.y + side,
+                        ),
+                        topLeft,
+                        Size(side, side),
+                        CornerRadius(cell * 0.12f),
+                    )
+                }
                 val stored = if (board.isEmpty(index)) null else board.tile(index)
                 val waiting = pending[index]
                 val tile = waiting ?: stored
                 val center = Offset(topLeft.x + side / 2, topLeft.y + side / 2)
                 if (tile == null) {
                     if (premium == Premium.START && row == CENTER) {
-                        centred(measurer, "★", TextStyle(color = palette.primary, fontSize = (cell * 0.6f).toSp()), center)
+                        val star = if (art == null) palette.primary else Color(0xFFFFE9A8)
+                        centred(measurer, "★", TextStyle(color = star, fontSize = (cell * 0.6f).toSp(), shadow = if (art == null) null else labelShadow), center)
                     } else if (premium != Premium.NONE) {
                         centred(
                             measurer,
                             premium.label,
-                            TextStyle(color = palette.premiumText.copy(alpha = 0.9f), fontSize = (cell * 0.34f).toSp(), fontWeight = FontWeight.Bold),
+                            TextStyle(
+                                color = if (art == null) palette.premiumText.copy(alpha = 0.9f) else Color(0xFFFAF0D0),
+                                fontSize = (cell * 0.34f).toSp(), fontWeight = FontWeight.Bold,
+                                shadow = if (art == null) null else labelShadow,
+                            ),
                             center,
                         )
                     }
@@ -329,6 +380,7 @@ fun BoardView(
                             index in last -> palette.champagne.copy(alpha = 0.75f)
                             else -> null
                         },
+                        skin,
                     )
                 }
                 if (index in hint) {
@@ -341,6 +393,8 @@ fun BoardView(
                     )
                 }
             }
+            if (art != null && appearance.warm) drawRect(Color(0x1AFFA040))
         }
+    }
     }
 }

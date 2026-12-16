@@ -323,6 +323,36 @@ def tournament():
         report("champion", expect=["Champion"])
 
 
+def swipe_down():
+    x = str(WIDTH // 2)
+    adb("shell", "input", "swipe", x, str(HEIGHT * 3 // 10), x, str(HEIGHT * 8 // 10), "300")
+    time.sleep(0.6)
+
+
+def looks():
+    """Choisit des plateaux et des tuiles différents, vérifie que le choix est retenu puis joue dessus."""
+    restart()
+    if not tap("Plateaux & lettres"):
+        return
+    report("plateaux", expect=["Encre & Or · Or brossé"])
+    for board, tiles in (("Marbre des lettres", "Onyx"), ("Nuit étoilée", "Nacre"), ("Héritage", "Ivoire")):
+        for _ in range(5):
+            swipe_down()
+        if not (tap(tiles, scrolls=8) and tap(board, scrolls=8)):
+            continue
+        for _ in range(5):
+            swipe_down()
+        report("plateau_" + board.split()[0].lower(), expect=[f"{board} · {tiles}"])
+    restart()
+    if tap("Plateaux & lettres"):
+        report("plateau_conserve", expect=["Héritage · Ivoire"])
+    restart()
+    if tap("JOUER MAINTENANT"):
+        if "Nouvelle partie" in visible():
+            tap("Nouvelle partie", scrolls=0)
+        report("partie_heritage", wait=6, expect=["Plateau de jeu 15 par 15"])
+
+
 def settings():
     restart()
     if not tap("Paramètres"):
@@ -361,7 +391,7 @@ def main():
     print(f"Android API {api}, mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
     print(f"Écran : {WIDTH}x{HEIGHT}", adb("shell", "wm", "density").strip())
     adb("logcat", "-c")
-    for step in (game, dictionary, menus, duel, training, challenges, tournament, settings):
+    for step in (game, dictionary, menus, duel, training, challenges, tournament, settings, looks):
         print(f"--- {step.__name__}")
         try:
             step()

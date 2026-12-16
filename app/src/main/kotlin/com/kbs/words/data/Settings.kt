@@ -33,6 +33,9 @@ data class Settings(
     val activeProfile: Long = 0,
     /** Écran de lancement animé. */
     val splash: Boolean = true,
+    /** Décor du plateau et style des tuiles (voir ui/components/Looks.kt). */
+    val board: String = "ENCRE",
+    val tiles: String = "OR",
 )
 
 class SettingsStore(private val context: Context) {
@@ -51,6 +54,8 @@ class SettingsStore(private val context: Context) {
         val turnSeconds = intPreferencesKey("turnSeconds")
         val activeProfile = longPreferencesKey("activeProfile")
         val splash = booleanPreferencesKey("splash")
+        val board = stringPreferencesKey("board")
+        val tiles = stringPreferencesKey("tiles")
     }
 
     private fun read(p: Preferences): Settings {
@@ -70,6 +75,8 @@ class SettingsStore(private val context: Context) {
             turnSeconds = p[Keys.turnSeconds] ?: d.turnSeconds,
             activeProfile = p[Keys.activeProfile] ?: d.activeProfile,
             splash = p[Keys.splash] ?: d.splash,
+            board = p[Keys.board] ?: d.board,
+            tiles = p[Keys.tiles] ?: d.tiles,
         )
     }
 
@@ -92,6 +99,8 @@ class SettingsStore(private val context: Context) {
             p[Keys.turnSeconds] = s.turnSeconds
             p[Keys.activeProfile] = s.activeProfile
             p[Keys.splash] = s.splash
+            p[Keys.board] = s.board
+            p[Keys.tiles] = s.tiles
         }
     }
 }

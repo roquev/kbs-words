@@ -119,6 +119,10 @@ jobs:
           target: ${{ matrix.api >= 35 && 'google_apis' || 'default' }}
           arch: x86_64
           profile: pixel_5
+          # Android 7 ne démarre pas avec la mémoire agrandie : il garde les réglages par défaut.
+          ram-size: ${{ matrix.api >= 28 && '4096M' || '' }}
+          heap-size: ${{ matrix.api >= 28 && '512M' || '' }}
+          cores: ${{ matrix.api >= 28 && 3 || 2 }}
           script: python3 -u source/tools/smoke_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
 
       - uses: actions/upload-artifact@v4

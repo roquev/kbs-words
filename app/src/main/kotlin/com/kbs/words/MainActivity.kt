@@ -1,5 +1,9 @@
 package com.kbs.words
 
+import com.kbs.words.ui.screens.LooksScreen
+import com.kbs.words.ui.components.LocalAppearance
+import com.kbs.words.ui.components.Appearance
+import androidx.compose.runtime.CompositionLocalProvider
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -63,8 +67,11 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = appModel.stack.size > 1) { appModel.back() }
                 val screen = appModel.screen
                 val background = if (screen == Screen.Splash) Color(0xFF050505) else paletteFor(settings).background
-                Box(Modifier.fillMaxSize().background(background)) {
-                    if (appModel.ready) Content(screen)
+                val look = Appearance(settings.board, settings.tiles, settings.highContrast, settings.comfort)
+                CompositionLocalProvider(LocalAppearance provides look) {
+                    Box(Modifier.fillMaxSize().background(background)) {
+                        if (appModel.ready) Content(screen)
+                    }
                 }
             }
         }
@@ -95,6 +102,7 @@ class MainActivity : ComponentActivity() {
             Screen.Settings -> SettingsScreen(app)
             Screen.Rules -> RulesScreen(app)
             Screen.Licences -> LicencesScreen(app)
+            Screen.Looks -> LooksScreen(app)
             Screen.About -> AboutScreen(app)
         }
     }

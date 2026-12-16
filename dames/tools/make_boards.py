@@ -686,4 +686,5 @@ def main():
         sheet.save(os.path.join(PREVIEW, "pions.png"))
 
 
-main()
+if __name__ == "__main__":
+    main()

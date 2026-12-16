@@ -1,5 +1,6 @@
 package com.kbs.words.ui.screens
 
+import com.kbs.words.ui.components.FrameButton
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -196,6 +197,8 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
             modifier = Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center,
         )
+
+        FrameButton("Plateaux & lettres", { app.go(Screen.Looks) }, Modifier.fillMaxWidth())
 
         SectionTitle("Jouer")
         Menu(

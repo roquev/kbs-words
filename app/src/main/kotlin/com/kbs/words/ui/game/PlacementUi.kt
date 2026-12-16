@@ -1,5 +1,7 @@
 package com.kbs.words.ui.game
 
+import com.kbs.words.ui.components.tileArt
+import com.kbs.words.ui.components.LocalAppearance
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,6 +110,7 @@ private fun RackTileView(
     onSound: () -> Unit,
 ) {
     val palette = LocalPalette.current
+    val skin = tileArt(LocalAppearance.current.tiles)
     val measurer = rememberTextMeasurer()
     var origin by remember { mutableStateOf(Offset.Zero) }
     val selected = placer.selected == item.id
@@ -166,6 +169,7 @@ private fun RackTileView(
             item.tile == BLANK,
             letterScale,
             if (selected) palette.bright else null,
+            skin,
         )
     }
 }
@@ -174,6 +178,7 @@ private fun RackTileView(
 @Composable
 fun DragOverlay(placer: Placer, language: Language, letterScale: Float) {
     val palette = LocalPalette.current
+    val skin = tileArt(LocalAppearance.current.tiles)
     val measurer = rememberTextMeasurer()
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
@@ -198,7 +203,7 @@ fun DragOverlay(placer: Placer, language: Language, letterScale: Float) {
                     item.tile == BLANK -> "?"
                     else -> language.symbol(item.tile)
                 }
-                drawTile(measurer, palette, Offset.Zero, size.width, symbol, language.value(item.tile), item.tile == BLANK, letterScale, palette.bright)
+                drawTile(measurer, palette, Offset.Zero, size.width, symbol, language.value(item.tile), item.tile == BLANK, letterScale, palette.bright, skin)
             }
         }
     }

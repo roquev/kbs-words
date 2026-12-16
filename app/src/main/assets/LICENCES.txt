@@ -23,6 +23,6 @@ FRÉQUENCES DES MOTS – FrequencyWords, Hermit Dave (https://github.com/hermitd
 
 LOGICIELS – Android Jetpack (Compose, Room, DataStore, Lifecycle, Activity) et Kotlin, kotlinx.coroutines : Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
 
-SONS ET ILLUSTRATIONS – Sons synthétisés et emblèmes des trophées créés pour KBS WORDS.
+SONS ET ILLUSTRATIONS – Sons synthétisés, emblèmes des trophées, plateaux et tuiles créés pour KBS WORDS (images calculées par tools/make_boards.py, sans photographie ni texture tierce).
 
 Les textes complets des licences sont disponibles aux adresses indiquées.
