@@ -66,6 +66,8 @@ fun clockText(ms: Long): String {
 @Composable
 private fun PlayerBar(vm: GameViewModel, game: Game, side: Side) {
     val p = LocalPalette.current
+    // La partie est modifiable : lire le compteur d'évènements force la mise à jour de ce bloc.
+    vm.revision
     val config = vm.config ?: return
     val turn = !game.over && game.turn == side
     val taken = game.start.count(side.other) - game.position.count(side.other)
@@ -127,11 +129,12 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
     var confirm by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(false) }
 
-    val board = vm.board() ?: return
-    val bottom = if (board.flipped) Side.BLACK else Side.GOLD
+    val bottom = if (vm.board()?.flipped == true) Side.BLACK else Side.GOLD
 
     @Composable
     fun boardArea(modifier: Modifier) {
+        vm.revision
+        val board = vm.board() ?: return
         Box(modifier, contentAlignment = Alignment.Center) {
             when {
                 vm.paused -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -149,6 +152,9 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
 
     @Composable
     fun controls() {
+        vm.revision
+        val board = vm.board() ?: return
+        val moves = game.moves.size
         val result = game.result
         if (result != null) {
             Panel {

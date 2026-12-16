@@ -144,17 +144,16 @@ fun BoardView(model: BoardModel, style: BoardStyle, modifier: Modifier = Modifie
                             val event = awaitPointerEvent()
                             val change = event.changes.firstOrNull { it.id == down.id } ?: break
                             last = change.position
-                            val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop * 1.5f
+                            val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
                             val grabbed = from >= 0 && (from in current.movable || from == current.path.lastOrNull())
                             if (!dragging && moved && grabbed) {
                                 dragging = true
                                 if (from !in current.path) tap(from)
                                 dragFrom = from
                             }
-                            if (dragging) {
-                                drag = change.position
-                                change.consume()
-                            }
+                            if (dragging) drag = change.position
+                            // Une pièce saisie ne doit pas faire défiler l'écran à la place.
+                            if (grabbed) change.consume()
                             if (!change.pressed) break
                         }
                         val to = squareAt(last)
