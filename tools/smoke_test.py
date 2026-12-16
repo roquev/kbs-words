@@ -321,7 +321,10 @@ def dictionary():
     # Un mot rare venu du Wiktionnaire, puis l'ajout d'un mot inconnu à « mes mots ».
     if search_again("ewe"):
         wait_for("✓ Mot accepté", 60)
-        report("dictionnaire_ewe", expect=["✓ Mot accepté", "éwé"])
+        report("dictionnaire_ewe", expect=["✓ Mot accepté"])
+        swipe_up()  # la définition est sous le clavier
+        swipe_up()
+        report("dictionnaire_ewe_definition", expect=["éwé"])
     if search_again("kbsoux"):
         wait_for("✗ Mot non accepté", 30)
         report("mot_inconnu", expect=["✗ Mot non accepté"])
@@ -475,6 +478,9 @@ def main():
     print(f"Android API {api}, mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
     print(f"Écran : {WIDTH}x{HEIGHT}", adb("shell", "wm", "density").strip())
     if api >= 35:
+        # Le lanceur de cet émulateur se bloque souvent et sa fenêtre masque tout. Les dialogues sont
+        # masqués ; un blocage de l'application reste détecté dans le journal (« ANR in »).
+        adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")
         # L'émulateur Android 15 s'arrête parfois à l'écran du dictionnaire, champ de saisie actif.
         # Le clavier virtuel est retiré ; la saisie passe par adb.
         keyboard = adb("shell", "settings", "get", "secure", "default_input_method").strip()
