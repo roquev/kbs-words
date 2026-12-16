@@ -165,7 +165,6 @@ fun DrawScope.drawTile(
         if (glow != null) {
             drawRoundRect(glow, topLeft, Size(side, side), radius, style = Stroke(side * 0.08f))
         }
-        val ink = if (blank) lerp(palette.tileText, palette.tripleWord, 0.85f) else palette.tileText
         ink = if (blank) lerp(palette.tileText, palette.tripleWord, 0.85f) else palette.tileText
     }
     val big = side * (if (letter.length > 1) 0.42f else 0.56f) * letterScale.coerceIn(0.8f, 1.2f)
