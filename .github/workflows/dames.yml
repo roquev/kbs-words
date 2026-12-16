@@ -122,9 +122,10 @@ jobs:
           target: ${{ matrix.api >= 35 && 'google_apis' || 'default' }}
           arch: x86_64
           profile: pixel_5
-          ram-size: 4096M
-          heap-size: 512M
-          cores: 3
+          # Android 7 ne démarre pas avec la mémoire agrandie : il garde les réglages par défaut.
+          ram-size: ${{ matrix.api >= 28 && '4096M' || '' }}
+          heap-size: ${{ matrix.api >= 28 && '512M' || '' }}
+          cores: ${{ matrix.api >= 28 && 3 || 2 }}
           script: python3 -u source/dames/tools/smoke_test.py dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk captures
 
       - uses: actions/upload-artifact@v4
