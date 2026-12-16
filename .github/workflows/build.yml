@@ -3,6 +3,7 @@ name: Construire KBS WORDS
 on:
   push:
     branches: [main]
+    paths-ignore: ['dames/**', '.github/workflows/dames.yml', 'docs/**', '**.md']
   workflow_dispatch:
 
 permissions:

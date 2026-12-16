@@ -111,6 +111,8 @@ fun SplashScreen(app: AppViewModel) {
             Text("L'EMPIRE DES MOTS", color = gold, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(28.dp))
             Text("Une création originale de K.B.SYLVESTRE", color = Color(0xFFF5F2E9), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text("KBS — UNE SIGNATURE. DEUX EMPIRES.", color = gold, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
         }
     }
 }

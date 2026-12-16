@@ -1,0 +1,157 @@
+name: Construire KBS DAMES
+
+on:
+  push:
+    branches: [main]
+    paths: ['dames/**', '.github/workflows/dames.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: dames
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Installer les composants Android
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Tests du moteur de jeu
+        run: gradle :engine:test --stacktrace
+
+      # Sans clé de production, une clé d'essai est créée une fois puis conservée dans le cache GitHub,
+      # pour pouvoir installer les mises à jour. GitHub efface un cache inutilisé pendant 7 jours.
+      - uses: actions/cache@v4
+        with:
+          path: ~/kbs-cle-essai
+          key: kbs-cle-essai-v1
+
+      # La clé de production, si elle existe, vient des secrets du dépôt et n'est jamais enregistrée dans le code.
+      - name: Préparer la clé de signature
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KBS_KEYSTORE_BASE64 }}
+          PROD_PASSWORD: ${{ secrets.KBS_KEYSTORE_PASSWORD }}
+          PROD_ALIAS: ${{ secrets.KBS_KEY_ALIAS }}
+          PROD_KEY_PASSWORD: ${{ secrets.KBS_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/kbs.jks"
+            {
+              echo "KBS_KEYSTORE_FILE=$RUNNER_TEMP/kbs.jks"
+              echo "KBS_KEYSTORE_PASSWORD=$PROD_PASSWORD"
+              echo "KBS_KEY_ALIAS=$PROD_ALIAS"
+              echo "KBS_KEY_PASSWORD=${PROD_KEY_PASSWORD:-$PROD_PASSWORD}"
+            } >> "$GITHUB_ENV"
+          else
+            key="$HOME/kbs-cle-essai/essai.keystore"
+            mkdir -p "$(dirname "$key")"
+            [ -f "$key" ] || keytool -genkeypair -keystore "$key" -storepass android -keypass android \
+              -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=KBS essai"
+            {
+              echo "KBS_KEYSTORE_FILE=$key"
+              echo "KBS_KEYSTORE_PASSWORD=android"
+              echo "KBS_KEY_ALIAS=androiddebugkey"
+              echo "KBS_KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
+          fi
+
+      - name: Construire l'APK et l'AAB
+        run: gradle :app:lintRelease :app:assembleRelease :app:bundleRelease --stacktrace
+
+      - name: Vérifier et nommer les fichiers
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/KBS_DAMES_EMPIRE_DES_STRATEGES.aab
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk | tee dist/signature.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk > dist/badging.txt
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump permissions dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk | tee dist/permissions.txt
+          (cd dist && sha256sum *.apk *.aab | tee SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KBS_DAMES_EMPIRE_DES_STRATEGES
+          path: dames/dist/
+
+  emulateur:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [24, 28, 30, 35]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KBS_DAMES_EMPIRE_DES_STRATEGES
+          path: dist
+
+      - name: Activer KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - uses: actions/checkout@v4
+        with:
+          path: source
+
+      - name: Installer et lancer l'application en mode avion
+        timeout-minutes: 25
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.api >= 35 && 'google_apis' || 'default' }}
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 4096M
+          heap-size: 512M
+          cores: 3
+          script: python3 -u source/dames/tools/smoke_test.py dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk captures
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dames-captures-android-api${{ matrix.api }}
+          path: captures/
+
+  # Ne publie dans les versions du dépôt (privé) qu'un APK qui a réussi les tests sur tous les émulateurs.
+  livraison:
+    needs: [apk, emulateur]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: KBS_DAMES_EMPIRE_DES_STRATEGES
+          path: dist
+
+      - name: Mettre l'APK testé à disposition
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "dames-v1.0.0-essai.${{ github.run_number }}" \
+            dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk dist/KBS_DAMES_EMPIRE_DES_STRATEGES.aab dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "KBS DAMES 1.0.0 (essai ${{ github.run_number }})" \
+            --notes "À installer sur le téléphone : KBS_DAMES_EMPIRE_DES_STRATEGES.apk. Version d'essai, signée avec une clé temporaire (voir dames/docs/SIGNATURE.md). Le fichier .aab sert uniquement à une publication sur le Play Store."

@@ -1,0 +1,18 @@
+KBS DAMES — L'EMPIRE DES STRATÈGES
+© K.B.SYLVESTRE. Tous droits réservés pour le nom, le logo et les contenus propres à l'application.
+
+LOGO
+Logo KBS fourni par le créateur, utilisé sans être redessiné (recadrage, détourage du fond et mise à l'échelle).
+
+GRAPHISMES, SONS, LEÇONS ET DÉFIS
+Damier, pièces et médailles : dessinés par le code de l'application.
+Sons : synthétisés pour l'application (tools/make_assets.py).
+Leçons : rédigées pour l'application. Défis : positions produites par le moteur de l'application et vérifiées par son calcul.
+Aucune image, aucun son ni aucune base de parties tierce n'est inclus.
+
+POLICES
+Polices du système Android.
+
+BIBLIOTHÈQUES (licence Apache 2.0)
+Kotlin et kotlinx.coroutines (JetBrains), AndroidX : Jetpack Compose, Material 3, Room, DataStore, Activity, Lifecycle, Core (Google).
+Texte de la licence : https://www.apache.org/licenses/LICENSE-2.0

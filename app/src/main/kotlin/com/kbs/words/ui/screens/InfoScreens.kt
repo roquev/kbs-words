@@ -272,6 +272,7 @@ fun AboutScreen(app: AppViewModel) {
             Text("Une création originale de", color = palette.muted)
             Text("K.B.SYLVESTRE", color = palette.bright, style = MaterialTheme.typography.headlineSmall)
             Text("Conception et direction du projet : K.B.SYLVESTRE.", textAlign = TextAlign.Center)
+            Text("KBS — UNE SIGNATURE. DEUX EMPIRES.", color = palette.primary, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
             Text("« Plus qu'un jeu de lettres. L'intelligence a son empire. »", color = palette.champagne, textAlign = TextAlign.Center)
             Text("Version ${BuildConfig.VERSION_NAME} · fonctionne hors connexion", color = palette.muted, style = MaterialTheme.typography.bodyMedium)
         }
