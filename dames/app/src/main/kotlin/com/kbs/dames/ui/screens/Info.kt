@@ -46,9 +46,7 @@ fun SettingsScreen(app: AppViewModel) {
         SectionTitle("Niveau de l'IA par défaut")
         Choices { for (l in Level.ALL) Chip("${l.number}", l.number == s.aiLevel, { app.update { it.copy(aiLevel = l.number) } }) }
         SectionTitle("Pendule par défaut")
-        Choices {
-            for (m in listOf(0, 3, 5, 10, 20)) Chip(if (m == 0) "Sans" else "$m min", s.minutes == m, { app.update { it.copy(minutes = m) } })
-        }
+        ClockPicker(s.minutes, s.moveSeconds) { m, seconds -> app.update { it.copy(minutes = m, moveSeconds = seconds) } }
         Panel {
             SwitchRow("Sons", "Coups, prises, promotion, résultat.", s.sound) { on -> app.update { it.copy(sound = on) } }
             SwitchRow("Vibrations", "Lors des prises.", s.vibration) { on -> app.update { it.copy(vibration = on) } }

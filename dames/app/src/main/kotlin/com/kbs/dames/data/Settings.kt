@@ -31,6 +31,8 @@ data class Settings(
     val aids: Boolean = true,
     /** Pendule : minutes par joueur, 0 = sans limite. */
     val minutes: Int = 0,
+    /** Pendule : secondes par coup, 0 = pas de limite par coup (exclusif de [minutes]). */
+    val moveSeconds: Int = 0,
     /** Duel : retourner le plateau vers le joueur au trait. */
     val flipDuel: Boolean = false,
     /** Duel : écran de passage entre les deux joueurs. */
@@ -56,6 +58,7 @@ class SettingsStore(private val context: Context) {
         val highContrast = booleanPreferencesKey("highContrast")
         val aids = booleanPreferencesKey("aids")
         val minutes = intPreferencesKey("minutes")
+        val moveSeconds = intPreferencesKey("moveSeconds")
         val flipDuel = booleanPreferencesKey("flipDuel")
         val handoff = booleanPreferencesKey("handoff")
         val activeProfile = longPreferencesKey("activeProfile")
@@ -79,6 +82,7 @@ class SettingsStore(private val context: Context) {
             highContrast = p[Keys.highContrast] ?: d.highContrast,
             aids = p[Keys.aids] ?: d.aids,
             minutes = p[Keys.minutes] ?: d.minutes,
+            moveSeconds = p[Keys.moveSeconds] ?: d.moveSeconds,
             flipDuel = p[Keys.flipDuel] ?: d.flipDuel,
             handoff = p[Keys.handoff] ?: d.handoff,
             activeProfile = p[Keys.activeProfile] ?: d.activeProfile,
@@ -105,6 +109,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.highContrast] = s.highContrast
             p[Keys.aids] = s.aids
             p[Keys.minutes] = s.minutes
+            p[Keys.moveSeconds] = s.moveSeconds
             p[Keys.flipDuel] = s.flipDuel
             p[Keys.handoff] = s.handoff
             p[Keys.activeProfile] = s.activeProfile

@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -84,11 +85,16 @@ private fun PlayerBar(vm: GameViewModel, game: Game, side: Side) {
                 }
                 Text("$state · prises : $taken", color = if (turn) p.bright else p.muted, style = MaterialTheme.typography.bodyMedium)
             }
-            if (config.minutes > 0) {
+            if (config.timed) {
+                val left = if (side == Side.GOLD) vm.goldMs else vm.blackMs
                 Text(
-                    clockText(if (side == Side.GOLD) vm.goldMs else vm.blackMs),
+                    clockText(left),
                     style = MaterialTheme.typography.headlineSmall,
-                    color = if (turn) p.champagne else p.muted,
+                    color = when {
+                        turn && left <= 5_000 -> Color(0xFFE0483A)
+                        turn -> p.champagne
+                        else -> p.muted
+                    },
                 )
             }
         }

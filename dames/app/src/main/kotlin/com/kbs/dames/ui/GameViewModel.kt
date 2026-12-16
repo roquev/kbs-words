@@ -14,8 +14,10 @@ import com.kbs.dames.data.SavedEntity
 import com.kbs.dames.data.Seats
 import com.kbs.dames.data.Settings
 import com.kbs.dames.data.TournamentEntity
+import com.kbs.dames.engine.Clock
 import com.kbs.dames.engine.Game
 import com.kbs.dames.engine.Level
+import com.kbs.dames.engine.withClock
 import com.kbs.dames.engine.Move
 import com.kbs.dames.engine.MoveBuilder
 import com.kbs.dames.engine.MoveGenerator
@@ -47,14 +49,19 @@ data class MatchConfig(
     val minutes: Int,
     val tournamentId: Long = 0,
     val matchId: Int = -1,
+    /** Secondes par coup ; 0 si la pendule compte par partie ou s'il n'y en a pas. */
+    val moveSeconds: Int = 0,
 ) {
+    val timed: Boolean get() = minutes > 0 || moveSeconds > 0
+    val timeMs: Long get() = if (moveSeconds > 0) moveSeconds * 1_000L else minutes * 60_000L
+
     val slot: String get() = if (mode == "TOURNAMENT") "TOUR-$tournamentId-$matchId" else mode
     val title: String get() = "$goldName contre $blackName"
     fun name(side: Side): String = if (side == Side.GOLD) goldName else blackName
 
     fun encode(goldMs: Long, blackMs: Long, elapsedMs: Long): String = listOf(
         mode, variant.name, aiLevel, aiSide?.name ?: "-", clean(goldName), clean(blackName), goldProfile, blackProfile,
-        minutes, tournamentId, matchId, goldMs, blackMs, elapsedMs,
+        minutes, tournamentId, matchId, goldMs, blackMs, elapsedMs, moveSeconds,
     ).joinToString("\t")
 
     private fun clean(s: String) = SaveCodec.clean(s)
@@ -109,9 +116,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun start(config: MatchConfig, position: Position? = null) {
         stopWork()
         this.config = config
-        val total = config.minutes * 60_000L
-        goldMs = total
-        blackMs = total
+        goldMs = config.timeMs
+        blackMs = config.timeMs
         elapsedMs = 0
         begin(if (position == null) Game(config.variant) else Game(config.variant, position))
         save()
@@ -128,7 +134,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         stopWork()
         config = MatchConfig(
             f[0], Variant.valueOf(f[1]), f[2].toInt(), Side.entries.firstOrNull { it.name == f[3] }, f[4], f[5],
-            f[6].toLong(), f[7].toLong(), f[8].toInt(), f[9].toLong(), f[10].toInt(),
+            f[6].toLong(), f[7].toLong(), f[8].toInt(), f[9].toLong(), f[10].toInt(), f.getOrNull(14)?.toInt() ?: 0,
         )
         goldMs = f[11].toLong()
         blackMs = f[12].toLong()
@@ -241,6 +247,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             },
         )
         val c = config ?: return
+        // Temps par coup : la pendule repart pour le coup suivant.
+        if (c.moveSeconds > 0 && !g.over) {
+            goldMs = c.timeMs
+            blackMs = c.timeMs
+        }
         if (human && !g.over && c.aiSide == null && settings.handoff) handoff = true
         prepare()
         save()
@@ -257,7 +268,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val c = config ?: return
         if (!aiTurn || paused) return
         aiJob?.cancel()
-        val level = Level.of(c.aiLevel)
+        val remaining = if (g.turn == Side.GOLD) goldMs else blackMs
+        val level = Level.of(c.aiLevel).let { if (c.timed) it.withClock(remaining, c.moveSeconds > 0) else it }
+        val minimum = if (c.timed) Clock.aiPause(remaining) else 650L
         val s = Searcher(g.variant)
         searcher = s
         thinking = true
@@ -267,7 +280,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             val started = System.currentTimeMillis()
             val result = withContext(Dispatchers.Default) { s.search(position, level, seen, System.nanoTime()) }
             // Un coup instantané serait illisible : on laisse voir le plateau.
-            delay((650 - (System.currentTimeMillis() - started)).coerceAtLeast(0))
+            delay((minimum - (System.currentTimeMillis() - started)).coerceAtLeast(0))
             thinking = false
             if (result != null && game === g && g.position == position && !paused) {
                 aiPlan = result.line
@@ -374,7 +387,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 val g = game ?: break
                 if (g.over || paused || handoff) continue
                 elapsedMs += spent
-                if ((config?.minutes ?: 0) == 0) continue
+                if (config?.timed != true) continue
                 if (g.turn == Side.GOLD) goldMs = (goldMs - spent).coerceAtLeast(0) else blackMs = (blackMs - spent).coerceAtLeast(0)
                 if (goldMs == 0L || blackMs == 0L) {
                     searcher?.cancel()

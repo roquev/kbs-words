@@ -217,6 +217,7 @@ fun TournamentDetailScreen(app: AppViewModel, vm: GameViewModel, id: Long) {
                         maxOf(gold.aiLevel, black.aiLevel),
                         if (gold.aiLevel > 0) Side.GOLD else if (black.aiLevel > 0) Side.BLACK else null,
                         gold.name, black.name, gold.profileId, black.profileId, app.settings.minutes, id, next.id,
+                        app.settings.moveSeconds,
                     )
                     val pending = app.saved.firstOrNull { it.slot == config.slot }
                     GoldButton(

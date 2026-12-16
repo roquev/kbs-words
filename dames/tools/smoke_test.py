@@ -355,6 +355,59 @@ def scenario():
             shot(tile.split()[0].lower())
         launch()
 
+    # En dernier : la pendule choisie reste enregistrée comme réglage.
+    clock()
+
+
+def running_clocks():
+    """Pendules affichées, de haut en bas, en secondes."""
+    found = []
+    for text, _, b in dump():
+        if re.fullmatch(r"\d+:\d\d", text) and b[2] > b[0] and b[1] > HEIGHT // 30:
+            minutes, seconds = text.split(":")
+            found.append((b[1], int(minutes) * 60 + int(seconds)))
+    return [value for _, value in sorted(found)]
+
+
+def clock():
+    """Temps par coup : la pendule tourne, repart après un coup, fait perdre, et l'IA la respecte."""
+    print("--- Pendule")
+    launch()
+    top()
+    if tap("Duel") and tap("30 s", scrolls=8):
+        shot("pendule_choix")
+        if tap("Commencer", scrolls=8):
+            time.sleep(5)
+            before = running_clocks()
+            if before and min(before) <= 27:
+                print(f"OK : la pendule tourne {before}")
+            else:
+                failures.append(f"pendule : elle ne tourne pas {before}")
+            if not play_one("pion or"):
+                failures.append("pendule : impossible de jouer")
+            after = running_clocks()
+            # En bas, les Or viennent de jouer : leur temps doit être revenu au maximum.
+            if after and after[-1] == 30:
+                print(f"OK : la pendule repart après le coup {after}")
+            else:
+                failures.append(f"pendule : pas de remise à 30 s après le coup {after}")
+            shot("pendule_partie")
+    launch()
+    top()
+    if tap("Duel") and tap("10 s", scrolls=8) and tap("Commencer", scrolls=8):
+        time.sleep(14)
+        expect("Noir — temps écoulé", "perte au temps")
+        shot("pendule_temps")
+    # Niveau 10 avec 10 s par coup : l'IA (Or) doit jouer à temps, puis c'est l'humain qui dépasse.
+    launch()
+    top()
+    if tap("Contre l'IA") and tap("10", scrolls=8) and tap("Noir", scrolls=8) and tap("10 s", scrolls=8):
+        if tap("Commencer", scrolls=8):
+            time.sleep(25)
+            expect("Or — temps écoulé", "IA niveau 10 dans les temps")
+            shot("pendule_ia")
+    launch()
+
 
 def solve_challenge():
     """Résout un défi en suivant les indices donnés par l'application elle-même."""

@@ -8,6 +8,7 @@ Application Android de dames, entièrement hors connexion. Une création origina
   ([docs/REGLES.md](docs/REGLES.md)).
 - IA « Grand Maître KBS » à 10 niveaux, conseils, explication du dernier coup.
 - Contre l'IA, duel sur le même téléphone (retournement du plateau, écran de passage, pendule).
+- Pendule : temps par coup (10, 15, 20, 30, 45 s, 1 ou 2 min) ou temps par partie (3, 5, 10, 20 min) ; un temps dépassé fait perdre.
 - Toucher ou glisser-déposer, rafles pas à pas, sauvegarde automatique et reprise.
 - Académie (leçons interactives), 134 défis tactiques, tournois (élimination ou groupes, IA comprises).
 - Analyseur, bibliothèque, relecture, reprise d'une position en partie d'étude.

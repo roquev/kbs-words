@@ -51,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kbs.dames.R
+import com.kbs.dames.engine.Clock
 import com.kbs.dames.engine.Level
 import com.kbs.dames.engine.Piece
 import com.kbs.dames.engine.Progress
@@ -142,7 +143,9 @@ fun SplashScreen(app: AppViewModel) {
     }
 }
 
-fun startSolo(app: AppViewModel, vm: GameViewModel, variant: Variant, level: Int, human: Side, minutes: Int) {
+fun startSolo(
+    app: AppViewModel, vm: GameViewModel, variant: Variant, level: Int, human: Side, minutes: Int, moveSeconds: Int,
+) {
     val profile = app.profile ?: return
     val ai = "Grand Maître KBS · niv. $level"
     val gold = human == Side.GOLD
@@ -150,7 +153,7 @@ fun startSolo(app: AppViewModel, vm: GameViewModel, variant: Variant, level: Int
         MatchConfig(
             "SOLO", variant, level, human.other,
             if (gold) profile.name else ai, if (gold) ai else profile.name,
-            if (gold) profile.id else 0, if (gold) 0 else profile.id, minutes,
+            if (gold) profile.id else 0, if (gold) 0 else profile.id, minutes, moveSeconds = moveSeconds,
         ),
     )
 }
@@ -193,7 +196,7 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
             GoldButton(
                 "JOUER MAINTENANT",
                 {
-                    startSolo(app, vm, Variant.valueOf(app.settings.variant), app.settings.aiLevel, Side.GOLD, app.settings.minutes)
+                    startSolo(app, vm, Variant.valueOf(app.settings.variant), app.settings.aiLevel, Side.GOLD, app.settings.minutes, app.settings.moveSeconds)
                     app.go(Screen.Play)
                 },
                 Modifier.fillMaxWidth().heightIn(min = 68.dp),
@@ -277,6 +280,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
     var level by rememberSaveable { mutableStateOf(app.settings.aiLevel) }
     var side by rememberSaveable { mutableStateOf(profile.side) }
     var minutes by rememberSaveable { mutableStateOf(app.settings.minutes) }
+    var moveSeconds by rememberSaveable { mutableStateOf(app.settings.moveSeconds) }
     var opponent by rememberSaveable { mutableStateOf(app.profiles.firstOrNull { it.id != profile.id }?.id ?: 0L) }
     var guest by rememberSaveable { mutableStateOf("Invité") }
 
@@ -316,8 +320,9 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
         Text("Dans cette variante, le ${first.label.lowercase()} commence.", color = p.muted, style = MaterialTheme.typography.bodyMedium)
 
         SectionTitle("Pendule")
-        Choices {
-            for (m in listOf(0, 3, 5, 10, 20)) Chip(if (m == 0) "Sans" else "$m min", minutes == m, { minutes = m })
+        ClockPicker(minutes, moveSeconds) { m, s ->
+            minutes = m
+            moveSeconds = s
         }
 
         if (!solo) {
@@ -330,10 +335,10 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
         GoldButton(
             "Commencer",
             {
-                app.update { it.copy(variant = variant, aiLevel = level, minutes = minutes) }
+                app.update { it.copy(variant = variant, aiLevel = level, minutes = minutes, moveSeconds = moveSeconds) }
                 val human = Side.valueOf(side)
                 if (solo) {
-                    startSolo(app, vm, Variant.valueOf(variant), level, human, minutes)
+                    startSolo(app, vm, Variant.valueOf(variant), level, human, minutes, moveSeconds)
                 } else {
                     val other = app.profiles.firstOrNull { it.id == opponent }
                     val name = other?.name ?: guest.ifBlank { "Invité" }
@@ -343,6 +348,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
                             "DUEL", Variant.valueOf(variant), 0, null,
                             if (gold) profile.name else name, if (gold) name else profile.name,
                             if (gold) profile.id else other?.id ?: 0, if (gold) other?.id ?: 0 else profile.id, minutes,
+                            moveSeconds = moveSeconds,
                         ),
                     )
                 }
@@ -357,4 +363,15 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
             )
         }
     }
+}
+
+/** Sans pendule, temps par coup, ou temps par partie : un seul choix à la fois. */
+@Composable
+fun ClockPicker(minutes: Int, moveSeconds: Int, onPick: (minutes: Int, moveSeconds: Int) -> Unit) {
+    val p = LocalPalette.current
+    Choices { Chip("Sans pendule", minutes == 0 && moveSeconds == 0, { onPick(0, 0) }) }
+    Text("Temps par coup", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+    Choices { for (s in Clock.PER_MOVE) Chip(Clock.perMoveLabel(s), moveSeconds == s, { onPick(0, s) }) }
+    Text("Temps par partie, pour chaque joueur", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+    Choices { for (m in Clock.PER_GAME) Chip("$m min", moveSeconds == 0 && minutes == m, { onPick(m, 0) }) }
 }
