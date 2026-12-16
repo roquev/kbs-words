@@ -27,7 +27,7 @@ def adb(*args, binary=False):
     return done.stdout if binary else done.stdout.decode("utf-8", errors="replace")
 
 
-def dump():
+def dump(retries=3):
     adb("shell", "rm", "-f", "/sdcard/ui.xml")
     for _ in range(3):
         adb("shell", "uiautomator", "dump", "/sdcard/ui.xml")
@@ -42,6 +42,15 @@ def dump():
     for n in root.iter("node"):
         bounds = [int(v) for v in re.findall(r"-?\d+", n.get("bounds", "[0,0][0,0]"))]
         nodes.append((n.get("text") or n.get("content-desc") or "", n.get("class") or "", bounds))
+    # Sur un émulateur lent, un service du système (lanceur, interface) peut afficher « ne répond pas »
+    # par-dessus tout : on le fait patienter. Un blocage de l'application, lui, reste signalé.
+    title = next((t for t, _, _ in nodes if re.search(r"isn.t responding", t)), None)
+    wait = next((b for t, _, b in nodes if t == "Wait"), None)
+    if title and wait and "KBS" not in title and retries > 0:
+        print(f"DIALOGUE SYSTÈME écarté : {title}")
+        adb("shell", "input", "tap", str((wait[0] + wait[2]) // 2), str((wait[1] + wait[3]) // 2))
+        time.sleep(5)
+        return dump(retries - 1)
     return nodes
 
 
@@ -439,6 +448,7 @@ def main():
         adb("shell", "svc", "data", "disable")
     print(f"Android API {api}, mode avion :", adb("shell", "settings", "get", "global", "airplane_mode_on").strip())
     print(f"Écran : {WIDTH}x{HEIGHT}", adb("shell", "wm", "density").strip())
+    time.sleep(20)  # le système finit de démarrer avant le parcours
     adb("logcat", "-c")
     for step in (game, dictionary, menus, duel, training, challenges, tournament, settings, looks):
         print(f"--- {step.__name__}")

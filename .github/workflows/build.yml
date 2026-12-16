@@ -122,7 +122,7 @@ jobs:
           # Android 7 ne démarre pas avec la mémoire agrandie : il garde les réglages par défaut.
           ram-size: ${{ matrix.api >= 28 && '4096M' || '' }}
           heap-size: ${{ matrix.api >= 28 && '512M' || '' }}
-          cores: ${{ matrix.api >= 28 && 3 || 2 }}
+          cores: 2
           script: python3 -u source/tools/smoke_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
 
       - uses: actions/upload-artifact@v4
@@ -171,8 +171,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.0-essai.${{ github.run_number }}" \
+          gh release create "v1.2.0-essai.${{ github.run_number }}" \
             dist/KBS_WORDS_EMPIRE_DES_MOTS.apk dist/KBS_WORDS_EMPIRE_DES_MOTS.aab dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "KBS WORDS 1.0.0 (essai ${{ github.run_number }})" \
+            --title "KBS WORDS 1.2.0 (essai ${{ github.run_number }})" \
             --notes "À installer sur le téléphone : KBS_WORDS_EMPIRE_DES_MOTS.apk. Version d'essai, signée avec une clé temporaire (voir docs/SIGNATURE.md). Le fichier .aab sert uniquement à une publication sur le Play Store."
