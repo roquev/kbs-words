@@ -2,6 +2,13 @@ package com.kbs.words.ui.components
 
 import kotlin.math.roundToInt
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.platform.LocalDensity
@@ -195,6 +202,9 @@ private fun premiumColor(p: Palette, premium: Premium): Color = when (premium) {
     Premium.NONE -> p.cell
 }
 
+/** Hauteur de la bande signée, rapportée à la largeur du plateau. */
+private const val SIGNATURE_BAND = 0.042f
+
 /**
  * Plateau 15 × 15. Touche : sélection ; double touche : zoom ; pincement : zoom libre ;
  * glisser une lettre non validée la déplace.
@@ -234,13 +244,36 @@ fun BoardView(
         }
     }
 
-    BoxWithConstraints(modifier.aspectRatio(1f)) {
-    val border = if (art == null) 0.dp else with(LocalDensity.current) { (constraints.maxWidth * BOARD_FRAME).toDp() }
+    // Sous les cases, une bande du cadre porte le nom du créateur.
+    BoxWithConstraints(modifier.aspectRatio(1f / (1f + SIGNATURE_BAND))) {
+    val density = LocalDensity.current
+    val border = if (art == null) 0.dp else with(density) { (constraints.maxWidth * BOARD_FRAME).toDp() }
+    val band = with(density) { (constraints.maxWidth * SIGNATURE_BAND).toDp() }
     if (art != null) Image(BitmapPainter(art.frame), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(bottom = border)
+            .height(band)
+            .then(if (art == null) Modifier.background(palette.boardFrame) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            "K.B.SYLVESTRE",
+            color = Color(0xFFFAE296),
+            fontSize = with(density) { (band * 0.72f).toSp() },
+            lineHeight = with(density) { band.toSp() },
+            fontFamily = FontFamily.Serif,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.18.em,
+            maxLines = 1,
+        )
+    }
     Canvas(
         Modifier
             .matchParentSize()
-            .padding(border)
+            .padding(start = border, top = border, end = border, bottom = border + band)
             .clipToBounds()
             .semantics { contentDescription = "Plateau de jeu 15 par 15" }
             .onGloballyPositioned {
