@@ -242,11 +242,32 @@ def is_great(solution):
     return solution[4] >= 30 or len(solution[0]) >= 7
 
 
+def tap_continue():
+    """Touche « Continuer ». Tout en bas de l'écran, certaines versions d'Android n'en donnent pas la
+    position : le bouton est alors visé d'après l'élément placé juste au-dessus."""
+    if tap("Continuer", scrolls=0, required=False):
+        return True
+    if "Continuer" not in visible():
+        return False
+    d = density()
+    share = find("Partager la capture", scrolls=0)
+    if share:
+        y = share[1] + 54 * d
+    else:
+        status = next((b for t, _, b in dump() if t.startswith("Bravo") and b[3] > b[1]), None)
+        if status is None:
+            return False
+        y = status[1] + 64 * d
+    adb("shell", "input", "tap", str(WIDTH // 2), str(int(y)))
+    time.sleep(1.5)
+    return "Continuer" not in visible() or share is not None
+
+
 def close_panels():
     """Ferme la fête puis le conseil, selon ce qui s'affiche après le mot."""
     closed = 0
     for _ in range(3):
-        if not tap("Continuer", scrolls=0, required=False):
+        if not tap_continue():
             break
         closed += 1
         time.sleep(4)
