@@ -1,6 +1,7 @@
 package com.kbs.dames.ui.screens
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -41,6 +43,7 @@ import com.kbs.dames.engine.Piece
 import com.kbs.dames.engine.Side
 import com.kbs.dames.ui.AppViewModel
 import com.kbs.dames.ui.GameViewModel
+import com.kbs.dames.ui.LinkState
 import com.kbs.dames.ui.Screen
 import com.kbs.dames.ui.components.BoardStyle
 import com.kbs.dames.ui.components.BoardView
@@ -77,7 +80,8 @@ private fun PlayerBar(vm: GameViewModel, game: Game, side: Side) {
             PieceIcon(if (side == Side.GOLD) Piece.GOLD_MAN else Piece.BLACK_MAN, 30)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
-                Text(config.name(side), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+                val name = if (config.linked && side != config.remoteSide) "${config.name(side)} (vous)" else config.name(side)
+                Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1)
                 val state = when {
                     turn && vm.thinking -> "Réfléchit…"
                     turn -> "Au trait"
@@ -135,6 +139,26 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
     var confirm by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(false) }
 
+    val link = vm.link
+    val linked = config.linked
+    // L'écran reste allumé pendant qu'on attend le coup de l'autre téléphone.
+    DisposableEffect(linked) {
+        view.keepScreenOn = linked
+        onDispose { view.keepScreenOn = false }
+    }
+    fun quitLink() {
+        link.quit()
+        app.home()
+    }
+    fun leaveScreen() {
+        when {
+            !linked -> app.back()
+            game.over || link.peerLeft -> quitLink()
+            else -> confirm = "quit"
+        }
+    }
+    BackHandler(enabled = linked) { leaveScreen() }
+
     val bottom = if (vm.board()?.flipped == true) Side.BLACK else Side.GOLD
 
     @Composable
@@ -143,6 +167,7 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
         val board = vm.board() ?: return
         Box(modifier, contentAlignment = Alignment.Center) {
             when {
+                linked && game.result == null && link.state != LinkState.CONNECTED -> LinkBreak(vm) { quitLink() }
                 vm.paused -> Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Partie en pause", style = MaterialTheme.typography.headlineSmall, color = p.champagne)
                     GoldButton("Reprendre", { vm.unpause() })
@@ -166,8 +191,24 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
             Panel {
                 Text(result.label, style = MaterialTheme.typography.titleLarge, color = p.champagne)
                 for (t in vm.newTrophies) Text("Nouveau trophée : ${t.title}", color = p.bright)
-                if (vm.recordId > 0) GoldButton("Analyser la partie", { app.replace(Screen.Review(vm.recordId)) }, Modifier.fillMaxWidth())
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (vm.recordId > 0 && !linked) {
+                    GoldButton("Analyser la partie", { app.replace(Screen.Review(vm.recordId)) }, Modifier.fillMaxWidth())
+                }
+                if (linked) {
+                    when {
+                        link.peerLeft -> Text("${link.peerName} a quitté la partie.", color = p.muted)
+                        link.state == LinkState.WAITING -> Text("En attente de ${link.peerName}…", color = p.muted)
+                        link.state == LinkState.CONNECTING -> Text("Reconnexion…", color = p.muted)
+                        link.state != LinkState.CONNECTED -> FrameButton("Reconnecter", { link.reconnect() }, Modifier.fillMaxWidth())
+                        link.rematchMine -> Text("Revanche proposée : attendez la réponse.", color = p.muted)
+                        link.rematchTheirs -> {
+                            Text("${link.peerName} propose une revanche.", color = p.bright)
+                            GoldButton("Accepter la revanche", { link.rematch() }, Modifier.fillMaxWidth())
+                        }
+                        else -> GoldButton("Revanche", { link.rematch() }, Modifier.fillMaxWidth())
+                    }
+                    FrameButton("Quitter", { quitLink() }, Modifier.fillMaxWidth())
+                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (config.mode != "TOURNAMENT") {
                         FrameButton("Revanche", { vm.start(config, if (config.mode == "PRACTICE") game.start else null) }, Modifier.weight(1f))
                     } else {
@@ -175,6 +216,21 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
                     }
                     FrameButton("Accueil", { app.home() }, Modifier.weight(1f))
                 }
+            }
+        } else if (linked) {
+            val connected = link.state == LinkState.CONNECTED
+            val status = vm.message.ifEmpty {
+                when {
+                    !connected -> ""
+                    game.turn == config.remoteSide -> "Au tour de ${link.peerName}…"
+                    else -> "À vous de jouer."
+                }
+            }
+            if (status.isNotEmpty()) Text(status, color = p.bright)
+            if (board.path.isNotEmpty()) FrameButton("Annuler", { vm.cancelSelection() }, Modifier.fillMaxWidth())
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FrameButton("Nulle", { confirm = "draw" }, Modifier.weight(1f), connected && (link.match?.myOffer ?: -1) < 0)
+                FrameButton("Abandon", { confirm = "resign" }, Modifier.weight(1f), connected)
             }
         } else {
             if (vm.message.isNotEmpty()) Text(vm.message, color = p.bright)
@@ -208,7 +264,7 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
                 boardArea(Modifier.fillMaxHeight().aspectRatio(1f))
                 Spacer(Modifier.width(10.dp))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Header(game.variant.label, app::back) { FrameButton("Décor", { app.go(Screen.Looks) }) }
+                    Header(game.variant.label, ::leaveScreen) { FrameButton("Décor", { app.go(Screen.Looks) }) }
                     PlayerBar(vm, game, bottom.other)
                     PlayerBar(vm, game, bottom)
                     controls()
@@ -216,7 +272,7 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
             }
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                Header(game.variant.label, app::back) { FrameButton("Décor", { app.go(Screen.Looks) }) }
+                Header(game.variant.label, ::leaveScreen) { FrameButton("Décor", { app.go(Screen.Looks) }) }
                 Column(Modifier.padding(horizontal = 10.dp)) { PlayerBar(vm, game, bottom.other) }
                 boardArea(Modifier.fillMaxWidth().padding(horizontal = edge, vertical = 6.dp).aspectRatio(1f))
                 Column(Modifier.padding(horizontal = 10.dp).heightIn(min = 120.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -227,9 +283,21 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
         }
     }
 
+    if (link.drawOffered && linked && !game.over) {
+        Confirm(
+            "Partie nulle ?", "${link.peerName} propose la nulle.", "Accepter",
+            { vm.answerDraw(true) }, { vm.answerDraw(false) }, no = "Refuser",
+        )
+    }
+
     when (confirm) {
+        "quit" -> Confirm(
+            "Quitter la partie ?", "La liaison sera coupée et la partie ne sera pas enregistrée.", "Quitter",
+            { confirm = ""; quitLink() }, { confirm = "" },
+        )
         "resign" -> Confirm(
-            "Abandonner ?", "${config.name(game.turn)} perd la partie.", "Abandonner",
+            "Abandonner ?",
+            if (linked) "Vous perdez la partie." else "${config.name(game.turn)} perd la partie.", "Abandonner",
             { confirm = ""; vm.resign(game.turn) }, { confirm = "" },
         )
         "restart" -> Confirm(
@@ -238,8 +306,42 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
         )
         "draw" -> Confirm(
             "Proposer la nulle ?",
-            if (config.aiSide == null) "Les deux joueurs sont d'accord pour la nulle ?" else "Le Grand Maître décidera selon la position.",
+            when {
+                linked -> "${link.peerName} devra accepter."
+                config.aiSide == null -> "Les deux joueurs sont d'accord pour la nulle ?"
+                else -> "Le Grand Maître décidera selon la position."
+            },
             "Oui", { confirm = ""; vm.offerDraw() }, { confirm = "" },
         )
+    }
+}
+
+/** Bluetooth : la partie attend que la liaison revienne. */
+@Composable
+private fun LinkBreak(vm: GameViewModel, quit: () -> Unit) {
+    val p = LocalPalette.current
+    val link = vm.link
+    Column(
+        Modifier.padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        val title = when {
+            link.peerLeft -> "${link.peerName} a quitté la partie."
+            link.state == LinkState.WAITING -> "En attente de ${link.peerName}…"
+            link.state == LinkState.CONNECTING -> "Reconnexion…"
+            else -> "Connexion perdue"
+        }
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = p.champagne, textAlign = TextAlign.Center)
+        if (!link.peerLeft) {
+            if (link.error.isNotEmpty()) Text(link.error, color = p.bright, textAlign = TextAlign.Center)
+            if (link.state == LinkState.LOST) {
+                Text("Touchez « Reconnecter » sur les deux téléphones.", color = p.muted, textAlign = TextAlign.Center)
+                GoldButton("Reconnecter", { link.reconnect() })
+            } else {
+                FrameButton("Annuler", { link.cancel() })
+            }
+        }
+        FrameButton("Quitter la partie", quit)
     }
 }

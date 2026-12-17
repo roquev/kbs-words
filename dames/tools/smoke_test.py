@@ -355,8 +355,51 @@ def scenario():
             shot(tile.split()[0].lower())
         launch()
 
+    bluetooth()
+
     # En dernier : la pendule choisie reste enregistrée comme réglage.
     clock()
+
+
+def shows(text):
+    return any(text in t for t in visible())
+
+
+def bluetooth():
+    """L'écran Bluetooth s'ouvre et ne plante pas, avec ou sans radio sur l'émulateur."""
+    print("--- Bluetooth")
+    launch()
+    top()
+    if not tap("JOUER PAR BLUETOOTH", scrolls=3):
+        return
+    time.sleep(2)
+    if shows("Autoriser le Bluetooth"):
+        shot("bluetooth_autorisation")
+        adb("shell", "pm", "grant", PKG, "android.permission.BLUETOOTH_CONNECT")
+        time.sleep(3)
+    if shows("Activer le Bluetooth"):
+        shot("bluetooth_eteint")
+        adb("shell", "svc", "bluetooth", "enable")
+        time.sleep(8)
+    shot("bluetooth")
+    if shows("n'a pas le Bluetooth"):
+        print("OK : émulateur sans Bluetooth, l'écran le dit")
+    elif tap("Créer la partie", required=False, scrolls=4):
+        time.sleep(2)
+        if expect("En attente de votre adversaire", "Bluetooth : attente", 1):
+            shot("bluetooth_attente")
+        tap("Annuler", scrolls=3)
+        top()
+        if tap("Rejoindre", scrolls=3):
+            expect("Téléphones associés", "Bluetooth : rejoindre", 3)
+            shot("bluetooth_rejoindre")
+    elif shows("Activer le Bluetooth"):
+        print("Bluetooth impossible à activer sur cet émulateur : attente non essayée")
+    else:
+        failures.append("Bluetooth : écran inattendu")
+        print(f"ÉCRAN : {layout()}")
+    alive("écran Bluetooth")
+    launch()
 
 
 def running_clocks():

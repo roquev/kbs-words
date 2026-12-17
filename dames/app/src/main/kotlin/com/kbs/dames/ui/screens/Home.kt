@@ -63,6 +63,7 @@ import com.kbs.dames.ui.MatchConfig
 import com.kbs.dames.ui.Screen
 import com.kbs.dames.ui.components.Chip
 import com.kbs.dames.ui.components.Choices
+import com.kbs.dames.ui.components.FrameButton
 import com.kbs.dames.ui.components.GoldButton
 import com.kbs.dames.ui.components.Page
 import com.kbs.dames.ui.components.Panel
@@ -205,6 +206,7 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
                 "${Variant.valueOf(app.settings.variant).label} · niveau ${app.settings.aiLevel} (${Level.of(app.settings.aiLevel).label})",
                 color = p.muted, style = MaterialTheme.typography.bodyMedium,
             )
+            FrameButton("JOUER PAR BLUETOOTH", { app.go(Screen.Bluetooth) }, Modifier.fillMaxWidth().heightIn(min = 56.dp))
 
             for (saved in app.saved.take(3)) {
                 Panel(onClick = { if (vm.resume(saved)) app.go(Screen.Play) else app.refresh() }) {

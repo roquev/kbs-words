@@ -82,6 +82,28 @@ private fun pieceName(piece: Piece?): String = when (piece) {
     null -> "vide"
 }
 
+/** Le nom du créateur, en lettres d'or sur une plaque au bas du cadre. */
+private fun DrawScope.drawSignature(side: Float, frame: Float) {
+    val paint = android.graphics.Paint().apply {
+        isAntiAlias = true
+        textSize = frame * 0.74f
+        textAlign = android.graphics.Paint.Align.CENTER
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.SERIF, android.graphics.Typeface.BOLD)
+        letterSpacing = 0.14f
+        color = android.graphics.Color.rgb(250, 226, 150)
+    }
+    val width = paint.measureText(SIGNATURE) + frame * 1.4f
+    val height = frame * 0.96f
+    val corner = Offset((side - width) / 2, side - frame / 2 - height / 2)
+    val round = CornerRadius(height * 0.28f)
+    drawRoundRect(Color(0xF5120E08), corner, Size(width, height), round)
+    drawRoundRect(Color(0xFFCBA646), corner, Size(width, height), round, style = Stroke(frame * 0.07f))
+    val metrics = paint.fontMetrics
+    drawContext.canvas.nativeCanvas.drawText(SIGNATURE, side / 2, side - frame / 2 - (metrics.ascent + metrics.descent) / 2, paint)
+}
+
+private const val SIGNATURE = "K.B.SYLVESTRE"
+
 @Composable
 fun BoardView(model: BoardModel, style: BoardStyle, modifier: Modifier = Modifier, onSquare: (Int) -> Unit) {
     val palette = LocalPalette.current
@@ -204,6 +226,7 @@ fun BoardView(model: BoardModel, style: BoardStyle, modifier: Modifier = Modifie
                         )
                     }
                 }
+                drawSignature(side, frame)
 
                 fun mark(square: Int, color: Color) = drawRect(color, origin(square), Size(cell, cell))
                 fun center(square: Int) = origin(square) + Offset(cell / 2, cell / 2)

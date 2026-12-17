@@ -21,6 +21,8 @@ sealed interface Screen {
     data object Home : Screen
     /** « SOLO » ou « DUEL ». */
     data class Setup(val mode: String) : Screen
+    /** Partie à deux téléphones. */
+    data object Bluetooth : Screen
     data object Play : Screen
     data object Academy : Screen
     data class Lesson(val id: String) : Screen

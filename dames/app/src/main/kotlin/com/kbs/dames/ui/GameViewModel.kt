@@ -10,6 +10,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kbs.dames.DamesApp
 import com.kbs.dames.audio.Sound
+import com.kbs.dames.data.BluetoothPort
 import com.kbs.dames.data.SavedEntity
 import com.kbs.dames.data.Seats
 import com.kbs.dames.data.Settings
@@ -17,6 +18,7 @@ import com.kbs.dames.data.TournamentEntity
 import com.kbs.dames.engine.Clock
 import com.kbs.dames.engine.Game
 import com.kbs.dames.engine.Level
+import com.kbs.dames.engine.LinkMessage
 import com.kbs.dames.engine.withClock
 import com.kbs.dames.engine.Move
 import com.kbs.dames.engine.MoveBuilder
@@ -51,7 +53,10 @@ data class MatchConfig(
     val matchId: Int = -1,
     /** Secondes par coup ; 0 si la pendule compte par partie ou s'il n'y en a pas. */
     val moveSeconds: Int = 0,
+    /** Camp joué sur l'autre téléphone (Bluetooth) ; nul sinon. */
+    val remoteSide: Side? = null,
 ) {
+    val linked: Boolean get() = remoteSide != null
     val timed: Boolean get() = minutes > 0 || moveSeconds > 0
     val timeMs: Long get() = if (moveSeconds > 0) moveSeconds * 1_000L else minutes * 60_000L
 
@@ -113,7 +118,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val active: Boolean get() = game != null && !finished
 
+    val link = LinkController(this, BluetoothPort(application), viewModelScope)
+
     fun start(config: MatchConfig, position: Position? = null) {
+        link.quit()
         stopWork()
         this.config = config
         goldMs = config.timeMs
@@ -131,6 +139,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             app.scope.launch { app.repository.dao.deleteSaved(saved.slot) }
             return false
         }
+        link.quit()
         stopWork()
         config = MatchConfig(
             f[0], Variant.valueOf(f[1]), f[2].toInt(), Side.entries.firstOrNull { it.name == f[3] }, f[4], f[5],
@@ -143,7 +152,53 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         return true
     }
 
-    private fun begin(g: Game) {
+    /** Ouvre (ou rouvre après une coupure) la partie jouée à deux téléphones. */
+    fun startLinked(config: MatchConfig, game: Game, gold: Long, black: Long, elapsed: Long) {
+        // Une partie déjà enregistrée ne doit pas l'être une seconde fois après une coupure.
+        val recorded = finished && this.config?.linked == true && this.game?.let { SaveCodec.encode(it) } == SaveCodec.encode(game)
+        stopWork()
+        this.config = config
+        goldMs = gold
+        blackMs = black
+        elapsedMs = elapsed
+        begin(game, recorded)
+    }
+
+    /** La partie telle qu'elle est, à envoyer à l'autre téléphone. */
+    fun linkedStart(hostName: String, guestName: String): LinkMessage? {
+        val g = game ?: return null
+        val c = config ?: return null
+        val remote = c.remoteSide ?: return null
+        return LinkMessage.Start(
+            remote.other, hostName, guestName, c.minutes, c.moveSeconds, goldMs, blackMs, elapsedMs, SaveCodec.encode(g),
+        )
+    }
+
+    /** Coup reçu de l'autre téléphone, déjà vérifié. */
+    fun remoteMove(move: Move, gold: Long, black: Long) {
+        val side = config?.remoteSide ?: return
+        apply(move, human = false)
+        // Le temps de l'adversaire est celui que son téléphone annonce.
+        if (side == Side.GOLD) goldMs = gold else blackMs = black
+    }
+
+    /** La liaison ou la partie a changé sans coup joué : redessiner, et conclure si c'est fini. */
+    fun linkedChanged() {
+        revision++
+        if (game?.over == true) finish()
+    }
+
+    fun linkedNotice(text: String) {
+        message = text
+        revision++
+    }
+
+    fun answerDraw(accept: Boolean) {
+        link.answerDraw(accept)
+        linkedChanged()
+    }
+
+    private fun begin(g: Game, recorded: Boolean = false) {
         game = g
         finished = false
         paused = false
@@ -157,7 +212,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         aiPlan = emptyList()
         prepare()
         startClock()
-        if (g.over) finish() else maybeAi()
+        when {
+            !g.over -> maybeAi()
+            recorded -> finished = true
+            else -> finish()
+        }
     }
 
     private fun prepare() {
@@ -167,10 +226,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val aiTurn: Boolean get() = game?.let { !it.over && config?.aiSide == it.turn } ?: false
 
+    /** Bluetooth : ce n'est pas à ce téléphone de jouer (tour de l'autre, coupure ou nulle en attente). */
+    private val waiting: Boolean get() = config?.linked == true && !link.canPlay
+
     /** Le plateau est vu du côté du joueur humain, ou du joueur au trait en duel si demandé. */
     private fun flipped(g: Game): Boolean {
         val c = config ?: return false
         return when {
+            c.remoteSide != null -> c.remoteSide == Side.GOLD
             c.aiSide != null -> c.aiSide == Side.GOLD
             settings.flipDuel -> g.turn == Side.BLACK
             else -> false
@@ -180,7 +243,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun board(): BoardModel? {
         val g = game ?: return null
         val b = builder
-        val mine = b != null && !aiTurn && !g.over
+        val mine = b != null && !aiTurn && !waiting && !g.over
         return BoardModel(
             variant = g.variant,
             position = g.position,
@@ -200,7 +263,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun tap(square: Int) {
         val g = game ?: return
         val b = builder ?: return
-        if (g.over || paused || handoff || aiTurn) return
+        if (g.over || paused || handoff || aiTurn || waiting) return
         val before = b.path.toList()
         val move = b.tap(square)
         explanation = null
@@ -252,7 +315,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             goldMs = c.timeMs
             blackMs = c.timeMs
         }
-        if (human && !g.over && c.aiSide == null && settings.handoff) handoff = true
+        if (human && c.linked) link.moved(move, goldMs, blackMs)
+        if (human && !g.over && c.aiSide == null && !c.linked && settings.handoff) handoff = true
         prepare()
         save()
         if (g.over) finish() else maybeAi()
@@ -313,7 +377,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun askHint() {
         val g = game ?: return
-        if (g.over || aiTurn || hint != null) return
+        if (g.over || aiTurn || hint != null || config?.linked == true) return
         val position = g.position
         val seen = g.hashes()
         message = "Le Grand Maître réfléchit…"
@@ -329,7 +393,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun pause() {
-        if (game?.over != false) return
+        // À deux téléphones, l'un ne peut pas figer la partie de l'autre.
+        if (game?.over != false || config?.linked == true) return
         paused = true
         searcher?.cancel()
         aiJob?.cancel()
@@ -344,6 +409,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun resign(side: Side) {
         val g = game ?: return
+        if (config?.linked == true) {
+            link.resign()
+            linkedChanged()
+            return
+        }
         g.resign(side)
         revision++
         finish()
@@ -354,6 +424,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val g = game ?: return
         val c = config ?: return
         if (g.over) return
+        if (c.linked) {
+            if (link.offerDraw()) linkedNotice("Nulle proposée : attendez la réponse.")
+            return
+        }
         if (c.aiSide == null) {
             g.agreeDraw()
             revision++
@@ -386,10 +460,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 last = now
                 val g = game ?: break
                 if (g.over || paused || handoff) continue
+                val remote = config?.remoteSide
+                // Liaison coupée : les pendules attendent.
+                if (remote != null && link.state != LinkState.CONNECTED) continue
                 elapsedMs += spent
                 if (config?.timed != true) continue
                 if (g.turn == Side.GOLD) goldMs = (goldMs - spent).coerceAtLeast(0) else blackMs = (blackMs - spent).coerceAtLeast(0)
-                if (goldMs == 0L || blackMs == 0L) {
+                if (remote != null) {
+                    // Chaque téléphone ne déclare que la fin de son propre temps.
+                    val local = remote.other
+                    if (g.turn == local && (if (local == Side.GOLD) goldMs else blackMs) == 0L) {
+                        link.flagFell()
+                        linkedChanged()
+                    }
+                } else if (goldMs == 0L || blackMs == 0L) {
                     searcher?.cancel()
                     aiJob?.cancel()
                     thinking = false
@@ -405,7 +489,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun save() {
         val g = game ?: return
         val c = config ?: return
-        if (g.over || finished) return
+        if (g.over || finished || c.linked) return
         val entity = SavedEntity(c.slot, SaveCodec.encode(g), c.encode(goldMs, blackMs, elapsedMs), c.title, System.currentTimeMillis())
         app.scope.launch { app.repository.dao.saveGame(entity) }
     }
@@ -417,7 +501,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (finished) return
         finished = true
         thinking = false
-        val lost = result.winner != null && (c.aiSide == result.winner)
+        val lost = result.winner != null && (c.aiSide == result.winner || c.remoteSide == result.winner)
         app.sounds.play(if (lost) Sound.LOSE else Sound.WIN)
         app.scope.launch {
             app.repository.dao.deleteSaved(c.slot)
@@ -454,6 +538,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Quitte l'écran : la partie reste sauvegardée. */
     fun leave() {
+        // Bluetooth : changer d'écran n'arrête ni la partie ni les pendules.
+        if (config?.linked == true) return
         searcher?.cancel()
         aiJob?.cancel()
         clockJob?.cancel()
@@ -477,6 +563,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     override fun onCleared() {
+        link.quit()
         stopWork()
     }
 }
