@@ -30,6 +30,10 @@ class Genius(private val lexicon: Lexicon, private val language: Language) {
         return (familiar + all.take(count)).distinct().take(count)
     }
 
+    /** Le coup le plus rentable qui dépasse [score], ou null si le joueur a fait aussi bien. */
+    fun better(board: Board, rack: List<Int>, score: Int): Move? =
+        bestMoves(board, rack, 20).maxByOrNull { it.score }?.takeIf { it.score > score }
+
     fun hint(board: Board, rack: List<Int>, level: HintLevel): Hint {
         val best = bestMoves(board, rack, 1).firstOrNull()
             ?: return Hint("Aucun mot n'est possible avec ce chevalet. Échangez des lettres ou passez.")

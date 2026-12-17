@@ -243,6 +243,9 @@ def play_hinted_word():
     print(f"SCORE du joueur après validation : {score} (attendu {points})")
     if score != points:
         failures.append(f"validation : score {score} au lieu de {points}")
+    # Le Génie donne son avis sur le mot ; l'adversaire attend qu'on ferme.
+    if tap("Continuer", scrolls=0):
+        report("apres_conseil", wait=12, expect=["Sac"])
 
 
 def report(name, wait=2.0, expect=()):
@@ -305,6 +308,44 @@ def game():
     report("accueil_reprise", expect=["Reprendre la partie"])
     if tap("Reprendre la partie", scrolls=0):
         report("partie_reprise", wait=6, expect=["Sac"])
+
+
+# Mots de deux lettres, les moins payants d'abord : en jouer un laisse presque toujours mieux à faire.
+SHORT_WORDS = (
+    "AI AN AS AU ES ET EN IL IN LA LE LI LU NA NE NI NU ON OR OS OU RA RE RI RU SA SE SI SU TA TE TO TU UN US UT "
+    "DA DE DO DU EU MA ME MI MU BA BE BI BU CA CE CI PI PU FA FI HA HE HI HO VA VE VU JE KA XI YA YE ZA"
+).split()
+
+
+def advice():
+    """Joue exprès un mot de deux lettres et vérifie que le Génie montre mieux sur le plateau."""
+    for _ in range(3):
+        restart()
+        if not tap("JOUER MAINTENANT"):
+            return
+        tap("Nouvelle partie", scrolls=0, required=False)
+        if not wait_for("Sac", 60):
+            failures.append("conseil : la partie ne s'ouvre pas")
+            return
+        time.sleep(6)
+        letters = [t[0] for t in rack()]
+        word = next((w for w in SHORT_WORDS if w[0] in letters and w[1] in letters), None)
+        if word is not None:
+            break
+    else:
+        failures.append("conseil : aucun chevalet avec un mot de deux lettres en trois parties")
+        return
+    print(f"CONSEIL : mot volontairement faible « {word} »")
+    place_word(word, 7, 7, False)
+    report("mot_faible", expect=["pts ✓"])
+    if not tap("Valider", scrolls=0):
+        return
+    wait_for("Il y avait mieux", 60)
+    report("conseil", expect=["Il y avait mieux", "Le plateau montre ce coup", "Continuer", "Ne plus proposer"])
+    if tap("Continuer", scrolls=0):
+        texts = report("conseil_ferme", wait=12, expect=["Sac"])
+        if "Continuer" in texts:
+            failures.append("conseil : la proposition reste affichée après « Continuer »")
 
 
 def dictionary():
@@ -490,7 +531,7 @@ def main():
     # Journal enregistré au fil de l'eau : il reste lisible même si l'émulateur s'arrête en route.
     live = open(os.path.join(OUT, "logcat_direct.txt"), "wb")
     follower = subprocess.Popen(["adb", "logcat"], stdout=live, stderr=subprocess.STDOUT)
-    for step in (game, dictionary, menus, duel, training, challenges, tournament, settings, looks):
+    for step in (game, advice, dictionary, menus, duel, training, challenges, tournament, settings, looks):
         print(f"--- {step.__name__}")
         try:
             step()

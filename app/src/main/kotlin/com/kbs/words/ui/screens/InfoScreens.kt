@@ -100,6 +100,9 @@ fun SettingsScreen(app: AppViewModel) {
             SwitchRow("Sons", "", s.sound) { on -> app.update { it.copy(sound = on) } }
             SwitchRow("Vibrations", "Retour tactile discret.", s.vibration) { on -> app.update { it.copy(vibration = on) } }
             SwitchRow("Aides", "Génie KBS et validité affichée en solo et entraînement.", s.aids) { on -> app.update { it.copy(aids = on) } }
+            SwitchRow("Conseil après chaque mot", "Montre s'il y avait mieux à jouer (avec les aides).", s.coach) { on ->
+                app.update { it.copy(coach = on) }
+            }
         }
 
         SectionTitle("Animations et lisibilité")
@@ -192,7 +195,8 @@ fun GeniusScreen(app: AppViewModel) {
         }
         Panel {
             Text("Après votre coup", color = palette.champagne, style = MaterialTheme.typography.titleMedium)
-            Text("Dans le menu « Plus » d'une partie : « Analyser mon dernier coup ». En fin de partie : « Analyser la partie ».")
+            Text("En solo et en entraînement, dès qu'un mot est validé, le Génie montre sur le plateau s'il y avait mieux à jouer (réglable dans les Paramètres).")
+            Text("Aussi dans le menu « Plus » d'une partie : « Analyser mon dernier coup ». En fin de partie : « Analyser la partie ».")
         }
         Panel {
             SwitchRow("Activer le Génie", "Jamais disponible dans les duels, parties à plusieurs, championnats ni défis.", app.settings.aids) { on ->

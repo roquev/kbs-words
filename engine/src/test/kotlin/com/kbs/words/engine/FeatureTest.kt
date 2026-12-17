@@ -172,6 +172,19 @@ class FeatureTest {
     }
 
     @Test
+    fun geniusOnlyProposesAStrictlyBetterMove() {
+        val game = Game.create(fr, listOf(PlayerState("Humain")), 21)
+        val genius = Genius(lex, fr)
+        val rack = game.currentPlayer.rack
+        val all = MoveGenerator(lex, fr).allMoves(game.board, rack)
+        val top = all.maxOf { it.score }
+        val weakest = all.minOf { it.score }
+        assertTrue(weakest < top)
+        assertEquals(top, genius.better(game.board, rack, weakest)?.score)
+        assertNull(genius.better(game.board, rack, top))
+    }
+
+    @Test
     fun anagramSearchHandlesBlanks() {
         val found = Anagram.find(lex, fr, rack(fr, "ARTES")).map { it.text(fr) }
         for (w in listOf("RATES", "STERA", "ASTRE", "RAT", "TA")) assertTrue(w, w in found)

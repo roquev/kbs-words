@@ -1,6 +1,7 @@
 package com.kbs.words.ui.game
 
 import android.view.HapticFeedbackConstants
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,6 +114,10 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
     val bagSize = remember(game, version) { game.bag.size }
     val placer = vm.placer
     val preview = vm.preview()
+    // La proposition du Génie se montre sur le plateau tel qu'il était avant le mot du joueur.
+    val coach = vm.coach
+    val proposal = coach?.takeIf { it.word != null }
+    BackHandler(enabled = vm.coaching) { vm.closeCoach() }
 
     fun tap() {
         app.app.sounds.play(Sound.TAP)
@@ -121,12 +126,12 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
 
     val boardView: @Composable (Modifier) -> Unit = { modifier ->
         BoardView(
-            board = board,
+            board = proposal?.board ?: board,
             language = language,
             viewport = vm.viewport,
             modifier = modifier,
-            pending = placer.boardTiles(),
-            last = vm.lastCells,
+            pending = proposal?.tiles ?: placer.boardTiles(),
+            last = if (proposal == null) vm.lastCells else emptySet(),
             hint = vm.hint?.cells?.toSet() ?: emptySet(),
             letterScale = settings.letterScale,
             animate = settings.animations,
@@ -162,6 +167,9 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
 
     val status: @Composable () -> Unit = {
         val text = when {
+            proposal != null -> "Il y avait mieux : ${proposal.word} · ${proposal.score} pts (+${proposal.score - proposal.playedScore})"
+            coach != null -> "Bravo ! ${coach.playedScore} points : c'était le meilleur coup possible."
+            vm.coaching -> "Le Génie compare votre mot…"
             vm.message.isNotEmpty() -> vm.message
             vm.thinking -> "${game.currentPlayer.name} réfléchit…"
             placer.selected != null -> "Touchez une case, ou une autre lettre pour échanger."
@@ -182,13 +190,37 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
         Text(
             text,
-            color = if (vm.message.isNotEmpty()) palette.bright else palette.text,
+            color = if (vm.message.isNotEmpty() || coach != null) palette.bright else palette.text,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
         )
+    }
+
+    val advice: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (proposal != null) {
+                Text(
+                    "Le plateau montre ce coup, en ${proposal.place}. Vous avez joué ${proposal.played} " +
+                        "pour ${proposal.playedScore} points." +
+                        if (proposal.others.isEmpty()) "" else " Il formait aussi : ${proposal.others.joinToString(", ")}.",
+                    color = palette.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            GoldButton("Continuer", { vm.closeCoach(); tap() }, Modifier.fillMaxWidth(), coach != null)
+            if (proposal != null) {
+                FrameButton(
+                    "Ne plus proposer",
+                    { app.update { it.copy(coach = false) }; vm.closeCoach() },
+                    Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 
     val controls: @Composable () -> Unit = {
@@ -212,6 +244,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
     }
 
+    val bottom: @Composable () -> Unit = { if (vm.coaching) advice() else controls() }
+
     val timer = if (vm.timed) String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60) else ""
 
     Box(Modifier.fillMaxSize().background(palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -225,7 +259,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                         Header(if (timer.isEmpty()) "Sac : $bagSize" else "Sac : $bagSize · $timer", { app.home() })
                         scores()
                         status()
-                        controls()
+                        bottom()
                     }
                 }
             } else {
@@ -238,7 +272,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                         boardView(Modifier)
                     }
                     status()
-                    controls()
+                    bottom()
                     Spacer(Modifier.height(6.dp))
                 }
             }

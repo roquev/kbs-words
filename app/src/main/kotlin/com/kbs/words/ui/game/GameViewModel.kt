@@ -63,6 +63,21 @@ data class MatchResult(
     val setup: MatchSetup?,
 )
 
+/**
+ * Proposition affichée après un mot validé. [word] est null quand le joueur a trouvé le meilleur
+ * coup ; sinon [board] est le plateau d'avant son coup et [tiles] les lettres à y poser.
+ */
+class Coach(
+    val played: String,
+    val playedScore: Int,
+    val word: String? = null,
+    val score: Int = 0,
+    val board: Board? = null,
+    val tiles: Map<Int, Int> = emptyMap(),
+    val place: String = "",
+    val others: List<String> = emptyList(),
+)
+
 private data class HumanMove(val board: Board, val rack: List<Int>, val score: Int)
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -105,6 +120,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     var aiExplanation by mutableStateOf<String?>(null)
         private set
     var moveReview by mutableStateOf<String?>(null)
+    /** La partie attend : le Génie compare le mot validé, puis montre [coach]. */
+    var coaching by mutableStateOf(false)
+        private set
+    var coach by mutableStateOf<Coach?>(null)
+        private set
     var canReview by mutableStateOf(false)
         private set
     var remaining by mutableIntStateOf(0)
@@ -114,6 +134,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastHumanMove: HumanMove? = null
     private var aiJob: Job? = null
+    private var coachJob: Job? = null
     private var loadJob: Job? = null
     private val writes = Mutex()
 
@@ -128,7 +149,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val canAct: Boolean
         get() {
             val g = game ?: return false
-            return !loading && !thinking && !handoff && !g.isOver && !g.currentPlayer.isAi
+            return !loading && !thinking && !coaching && !handoff && !g.isOver && !g.currentPlayer.isAi
         }
 
     val rackVisible: Boolean
@@ -141,6 +162,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun reset() {
         aiJob?.cancel()
+        coachJob?.cancel()
+        coaching = false
+        coach = null
         loadJob?.cancel()
         game = null
         result = null
@@ -352,6 +376,43 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         aiExplanation = null
         app.sounds.play(if (check.bingo || check.score >= 40) Sound.SPECIAL else Sound.VALID)
         save()
+        if (settings.coach && hintsAllowed && !g.isOver) propose(g, lex, before, rack, check) else beginTurn()
+    }
+
+    /** Cherche s'il y avait mieux que le mot validé ; l'adversaire attend la fermeture. */
+    private fun propose(g: Game, lex: Lexicon, before: Board, rack: List<Int>, check: MoveCheck) {
+        coaching = true
+        message = ""
+        hint = null
+        version++
+        placer.load(g.board, g.players[viewer].rack)
+        placer.enabled = false
+        coachJob = viewModelScope.launch {
+            val found = withContext(Dispatchers.Default) {
+                val genius = Genius(lex, g.language)
+                val played = check.words.firstOrNull()?.text(g.language) ?: ""
+                val best = genius.better(before, rack, check.score) ?: return@withContext Coach(played, check.score)
+                val main = g.language.decode(best.mainWord(before))
+                Coach(
+                    played = played,
+                    playedScore = check.score,
+                    word = main,
+                    score = best.score,
+                    board = before,
+                    tiles = best.cells.indices.associate { best.cells[it] to best.tiles[it] },
+                    place = Layout.name(best.wordStart) + if (best.vertical) ", de haut en bas" else ", de gauche à droite",
+                    others = genius.words(before, best).map { it.text(g.language) }.filter { it != main },
+                )
+            }
+            if (game === g) coach = found
+        }
+    }
+
+    fun closeCoach() {
+        if (!coaching) return
+        coachJob?.cancel()
+        coaching = false
+        coach = null
         beginTurn()
     }
 
