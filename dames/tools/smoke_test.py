@@ -89,7 +89,8 @@ def visible():
 
 
 def swipe_down():
-    x = str(WIDTH // 2)
+    # Dans la marge : sur un émulateur chargé, un balayage mal transmis ne doit rien toucher.
+    x = "20"
     adb("shell", "input", "swipe", x, str(HEIGHT * 3 // 10), x, str(HEIGHT * 8 // 10), "300")
     time.sleep(0.6)
 
@@ -379,6 +380,7 @@ def bluetooth():
         time.sleep(3)
     if shows("Activer le Bluetooth"):
         shot("bluetooth_eteint")
+        adb("shell", "cmd", "bluetooth_manager", "enable")
         adb("shell", "svc", "bluetooth", "enable")
         time.sleep(8)
     shot("bluetooth")
@@ -528,7 +530,8 @@ def main():
             print(f"INTERRUPTION : {error!r}\n  {layout()}")
     log = adb("logcat", "-d", "-b", "crash")
     main_log = adb("logcat", "-d", "AndroidRuntime:E", "*:S")
-    if "FATAL EXCEPTION" in main_log or PKG in log:
+    # Seuls les plantages de l'application comptent, pas ceux des outils d'adb.
+    if f"Process: {PKG}" in main_log or PKG in log:
         failures.append("plantage relevé dans le journal")
         print(log[-4000:])
         print(main_log[-4000:])
