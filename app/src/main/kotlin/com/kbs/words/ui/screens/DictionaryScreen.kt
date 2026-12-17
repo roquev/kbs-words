@@ -18,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -66,6 +67,13 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
     var letters by remember { mutableStateOf("") }
     var minLength by remember { mutableIntStateOf(2) }
     var found by remember { mutableStateOf<List<FoundWord>?>(null) }
+
+    // Le clavier se range après une recherche : il cachait la définition.
+    val focus = LocalFocusManager.current
+    fun submit() {
+        focus.clearFocus()
+        searched = query
+    }
 
     fun search(word: String) {
         query = word
@@ -117,10 +125,10 @@ fun DictionaryScreen(app: AppViewModel, initial: String) {
                 label = { Text("Mot") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { searched = query }),
+                keyboardActions = KeyboardActions(onSearch = { submit() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            GoldButton("Rechercher", { searched = query }, Modifier.fillMaxWidth())
+            GoldButton("Rechercher", { submit() }, Modifier.fillMaxWidth())
             if (busy) CircularProgressIndicator(color = palette.primary)
             if (error.isNotEmpty()) Panel { Text(error) }
 
