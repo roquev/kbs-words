@@ -244,36 +244,39 @@ fun BoardView(
         }
     }
 
-    // Sous les cases, une bande du cadre porte le nom du créateur.
-    BoxWithConstraints(modifier.aspectRatio(1f / (1f + SIGNATURE_BAND))) {
+    // Deux bandes du cadre portent le nom du créateur : en entier au-dessus des cases, abrégé dessous.
+    BoxWithConstraints(modifier.aspectRatio(1f / (1f + 2 * SIGNATURE_BAND))) {
     val density = LocalDensity.current
     val border = if (art == null) 0.dp else with(density) { (constraints.maxWidth * BOARD_FRAME).toDp() }
     val band = with(density) { (constraints.maxWidth * SIGNATURE_BAND).toDp() }
     if (art != null) Image(BitmapPainter(art.frame), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-    Box(
-        Modifier
-            .align(Alignment.BottomCenter)
-            .fillMaxWidth()
-            .padding(bottom = border)
-            .height(band)
-            .then(if (art == null) Modifier.background(palette.boardFrame) else Modifier),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            "K.B.SYLVESTRE",
-            color = Color(0xFFFAE296),
-            fontSize = with(density) { (band * 0.72f).toSp() },
-            lineHeight = with(density) { band.toSp() },
-            fontFamily = FontFamily.Serif,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 0.18.em,
-            maxLines = 1,
-        )
+    val signature: @Composable (String, Modifier) -> Unit = { name, place ->
+        Box(
+            place
+                .fillMaxWidth()
+                .padding(vertical = border)
+                .height(band)
+                .then(if (art == null) Modifier.background(palette.boardFrame) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                name,
+                color = Color(0xFFFAE296),
+                fontSize = with(density) { (band * 0.72f).toSp() },
+                lineHeight = with(density) { band.toSp() },
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.18.em,
+                maxLines = 1,
+            )
+        }
     }
+    signature("KOFFI BROU SYLVESTRE", Modifier.align(Alignment.TopCenter))
+    signature("K.B.SYLVESTRE", Modifier.align(Alignment.BottomCenter))
     Canvas(
         Modifier
             .matchParentSize()
-            .padding(start = border, top = border, end = border, bottom = border + band)
+            .padding(start = border, top = border + band, end = border, bottom = border + band)
             .clipToBounds()
             .semantics { contentDescription = "Plateau de jeu 15 par 15" }
             .onGloballyPositioned {
