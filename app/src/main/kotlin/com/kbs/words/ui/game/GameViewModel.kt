@@ -27,6 +27,7 @@ import com.kbs.words.engine.Layout
 import com.kbs.words.engine.Lexicon
 import com.kbs.words.engine.MoveCheck
 import com.kbs.words.engine.PlayerState
+import com.kbs.words.engine.RACK_SIZE
 import com.kbs.words.engine.RuleError
 import com.kbs.words.engine.SaveCodec
 import com.kbs.words.engine.Tournament
@@ -78,6 +79,11 @@ class Coach(
     val others: List<String> = emptyList(),
 )
 
+/** Un beau coup : au moins [FEAT_SCORE] points, ou les sept lettres du chevalet. */
+class Feat(val player: String, val word: String, val score: Int, val sevenLetters: Boolean)
+
+const val FEAT_SCORE = 30
+
 private data class HumanMove(val board: Board, val rack: List<Int>, val score: Int)
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -125,6 +131,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var coach by mutableStateOf<Coach?>(null)
         private set
+    /** La partie attend aussi pendant la fête d'un beau coup. */
+    var feat by mutableStateOf<Feat?>(null)
+        private set
+    private var afterFeat: (() -> Unit)? = null
     var canReview by mutableStateOf(false)
         private set
     var remaining by mutableIntStateOf(0)
@@ -149,7 +159,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val canAct: Boolean
         get() {
             val g = game ?: return false
-            return !loading && !thinking && !coaching && !handoff && !g.isOver && !g.currentPlayer.isAi
+            return !loading && !thinking && !coaching && feat == null && !handoff && !g.isOver && !g.currentPlayer.isAi
         }
 
     val rackVisible: Boolean
@@ -165,6 +175,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         coachJob?.cancel()
         coaching = false
         coach = null
+        feat = null
+        afterFeat = null
         loadJob?.cancel()
         game = null
         result = null
@@ -374,19 +386,46 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lastHumanMove = HumanMove(before, rack, check.score)
         canReview = true
         aiExplanation = null
-        app.sounds.play(if (check.bingo || check.score >= 40) Sound.SPECIAL else Sound.VALID)
+        val sevenLetters = placements.size == RACK_SIZE
+        val great = sevenLetters || check.score >= FEAT_SCORE
+        app.sounds.play(if (great) Sound.SPECIAL else Sound.VALID)
         save()
-        if (settings.coach && hintsAllowed && !g.isOver) propose(g, lex, before, rack, check) else beginTurn()
+        val next: () -> Unit = {
+            if (settings.coach && hintsAllowed && !g.isOver) propose(g, lex, before, rack, check) else beginTurn()
+        }
+        if (great && settings.celebrate) {
+            freeze(g)
+            // La capture montre tout le plateau, même si le joueur avait zoomé.
+            viewport.scale = 1f
+            viewport.offset = androidx.compose.ui.geometry.Offset.Zero
+            afterFeat = next
+            feat = Feat(name, check.words.firstOrNull()?.text(g.language) ?: "", check.score, sevenLetters)
+        } else {
+            next()
+        }
     }
 
-    /** Cherche s'il y avait mieux que le mot validé ; l'adversaire attend la fermeture. */
-    private fun propose(g: Game, lex: Lexicon, before: Board, rack: List<Int>, check: MoveCheck) {
-        coaching = true
+    /** Montre le plateau après le mot validé sans encore passer au tour suivant. */
+    private fun freeze(g: Game) {
         message = ""
         hint = null
         version++
         placer.load(g.board, g.players[viewer].rack)
         placer.enabled = false
+    }
+
+    fun closeFeat() {
+        if (feat == null) return
+        feat = null
+        val next = afterFeat
+        afterFeat = null
+        next?.invoke()
+    }
+
+    /** Cherche s'il y avait mieux que le mot validé ; l'adversaire attend la fermeture. */
+    private fun propose(g: Game, lex: Lexicon, before: Board, rack: List<Int>, check: MoveCheck) {
+        coaching = true
+        freeze(g)
         coachJob = viewModelScope.launch {
             val found = withContext(Dispatchers.Default) {
                 val genius = Genius(lex, g.language)

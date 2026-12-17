@@ -1,5 +1,6 @@
 package com.kbs.words.ui.game
 
+import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -38,6 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -46,6 +52,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kbs.words.audio.Sound
+import com.kbs.words.data.Capture
+import com.kbs.words.data.Exploit
 import com.kbs.words.engine.Board
 import com.kbs.words.engine.HintLevel
 import com.kbs.words.engine.RuleError
@@ -56,8 +64,11 @@ import com.kbs.words.ui.components.FrameButton
 import com.kbs.words.ui.components.GoldButton
 import com.kbs.words.ui.components.Header
 import com.kbs.words.ui.components.Monogram
+import com.kbs.words.ui.components.Sparkles
 import com.kbs.words.ui.theme.LocalPalette
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 private data class PlayerRow(val name: String, val score: Int, val current: Boolean, val tiles: Int)
 
@@ -119,6 +130,24 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
     val proposal = coach?.takeIf { it.word != null }
     BackHandler(enabled = vm.coaching) { vm.closeCoach() }
 
+    // Après un beau coup, le plateau est photographié puis rangé, prêt à être partagé.
+    val feat = vm.feat
+    BackHandler(enabled = feat != null) { vm.closeFeat() }
+    val context = LocalContext.current
+    val shot = rememberGraphicsLayer()
+    var capture by remember(feat) { mutableStateOf<Capture?>(null) }
+    LaunchedEffect(feat) {
+        if (feat == null) return@LaunchedEffect
+        // Les dernières lettres posées finissent leur petit rebond avant la photo.
+        delay(900)
+        val image = shot.toImageBitmap().asAndroidBitmap()
+        capture = withContext(Dispatchers.IO) {
+            val board = image.copy(Bitmap.Config.ARGB_8888, false)
+            val detail = feat.player + if (feat.sevenLetters) " a posé ses sept lettres !" else " signe un beau coup !"
+            Exploit.save(context, board, "${feat.word} · ${feat.score} points", detail)
+        }
+    }
+
     fun tap() {
         app.app.sounds.play(Sound.TAP)
         if (settings.vibration) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -129,7 +158,10 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             board = proposal?.board ?: board,
             language = language,
             viewport = vm.viewport,
-            modifier = modifier,
+            modifier = modifier.drawWithContent {
+                shot.record { this@drawWithContent.drawContent() }
+                drawLayer(shot)
+            },
             pending = proposal?.tiles ?: placer.boardTiles(),
             last = if (proposal == null) vm.lastCells else emptySet(),
             hint = vm.hint?.cells?.toSet() ?: emptySet(),
@@ -167,6 +199,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
 
     val status: @Composable () -> Unit = {
         val text = when {
+            feat != null && feat.sevenLetters -> "Sept lettres ! ${feat.score} points, magnifique !"
+            feat != null -> "Magnifique ! ${feat.score} points avec ${feat.word}."
             proposal != null -> "Il y avait mieux : ${proposal.word} · ${proposal.score} pts (+${proposal.score - proposal.playedScore})"
             coach != null -> "Bravo ! ${coach.playedScore} points : c'était le meilleur coup possible."
             vm.coaching -> "Le Génie compare votre mot…"
@@ -190,7 +224,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
         Text(
             text,
-            color = if (vm.message.isNotEmpty() || coach != null) palette.bright else palette.text,
+            color = if (vm.message.isNotEmpty() || coach != null || feat != null) palette.bright else palette.text,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
             maxLines = 2,
@@ -223,6 +257,34 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
     }
 
+    val celebration: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val ready = capture
+            Text(
+                when {
+                    ready == null -> "Capture du plateau…"
+                    ready.inPhotos -> "Capture enregistrée dans vos photos (dossier KBS WORDS)."
+                    else -> "Capture prête : partagez-la pour la conserver."
+                },
+                color = palette.text,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            GoldButton(
+                "Partager la capture",
+                {
+                    if (ready != null && feat != null) {
+                        Exploit.share(context, ready, "${feat.word} : ${feat.score} points sur KBS WORDS !")
+                    }
+                },
+                Modifier.fillMaxWidth(),
+                ready != null,
+            )
+            FrameButton("Continuer", { vm.closeFeat(); tap() }, Modifier.fillMaxWidth())
+        }
+    }
+
     val controls: @Composable () -> Unit = {
         RackView(placer, language, vm.viewport, vm.rackVisible, settings.letterScale, onSound = { tap() })
         Spacer(Modifier.height(6.dp))
@@ -244,7 +306,13 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
     }
 
-    val bottom: @Composable () -> Unit = { if (vm.coaching) advice() else controls() }
+    val bottom: @Composable () -> Unit = {
+        when {
+            feat != null -> celebration()
+            vm.coaching -> advice()
+            else -> controls()
+        }
+    }
 
     val timer = if (vm.timed) String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60) else ""
 
@@ -300,6 +368,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
 
         DragOverlay(placer, language, settings.letterScale)
+
+        if (feat != null && settings.animations) Sparkles(feat, Modifier.fillMaxSize())
     }
 
     BlankDialog(placer, language)

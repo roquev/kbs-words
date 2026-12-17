@@ -220,10 +220,10 @@ def arrange_rack():
     check(expected, "toucher deux lettres")
 
 
-def play_hinted_word():
-    """Demande la solution au Génie, pose le mot à la main et vérifie le score obtenu."""
+def hinted_solution():
+    """Demande la solution au Génie et la lit : mot, colonne, ligne, sens, points."""
     if not game_button("Génie", 2, "Solution complète"):
-        return
+        return None
     tap("Solution complète", scrolls=0)
     report("genie", wait=8, expect=["Génie KBS"])
     pattern = r"([A-Z]+) en ([A-O])(\d+), (horizontalement|verticalement)\. (\d+) points"
@@ -231,21 +231,106 @@ def play_hinted_word():
     tap("Compris", scrolls=0)
     if hint is None:
         failures.append("solution du Génie illisible")
-        return
+        return None
     word, column, row, direction, points = hint.groups()
     print(f"COUP proposé : {word} en {column}{row}, {direction}, {points} points")
+    return word, column, row, direction, int(points)
+
+
+def is_great(solution):
+    """Sur un plateau vide, toutes les lettres du mot viennent du chevalet."""
+    return solution[4] >= 30 or len(solution[0]) >= 7
+
+
+def close_panels():
+    """Ferme la fête puis le conseil, selon ce qui s'affiche après le mot."""
+    closed = 0
+    for _ in range(3):
+        if not tap("Continuer", scrolls=0, required=False):
+            break
+        closed += 1
+        time.sleep(4)
+    return closed
+
+
+def play_solution(solution):
+    """Pose le mot à la main, vérifie le score, la fête d'un beau coup et le conseil."""
+    word, column, row, direction, points = solution
     place_word(word, ord(column) - ord("A"), int(row) - 1, direction == "verticalement")
     report("mot_pose", expect=[f"{points} pts ✓"])
     if not tap("Valider", scrolls=0):
         return
-    texts = report("mot_valide", wait=12)
+    great = is_great(solution)
+    texts = report("mot_valide", wait=2, expect=["Partager la capture"] if great else [])
     score = texts[texts.index("Joueur") + 1] if "Joueur" in texts else "?"
     print(f"SCORE du joueur après validation : {score} (attendu {points})")
-    if score != points:
+    if score != str(points):
         failures.append(f"validation : score {score} au lieu de {points}")
+    if great:
+        share_capture()
     # Le Génie donne son avis sur le mot ; l'adversaire attend qu'on ferme.
-    if tap("Continuer", scrolls=0):
-        report("apres_conseil", wait=12, expect=["Sac"])
+    if not close_panels():
+        failures.append("validation : aucun écran après le mot")
+    report("apres_conseil", wait=12, expect=["Sac"])
+
+
+def share_capture():
+    """La capture est prête, le partage propose des applications, l'image est dans les photos."""
+    if not wait_for("Capture enregistrée", 40) and not wait_for("Capture prête", 1):
+        failures.append("capture : jamais prête")
+        return
+    report("fete", wait=4, expect=["Partager la capture", "Continuer"])
+    if not tap("Partager la capture", scrolls=0):
+        return
+    time.sleep(5)
+    activities = adb("shell", "dumpsys", "activity", "activities")
+    opened = "ChooserActivity" in activities or "ResolverActivity" in activities
+    print(f"PARTAGE : choix des applications {'ouvert' if opened else 'NON OUVERT'}")
+    report("partage", wait=3)
+    if not opened:
+        failures.append("partage : le choix des applications ne s'ouvre pas")
+    else:
+        adb("shell", "input", "keyevent", "4")
+        time.sleep(2)
+    if int(adb("shell", "getprop", "ro.build.version.sdk").strip()) >= 29:
+        listing = adb("shell", "ls '/sdcard/Pictures/KBS WORDS'")
+        names = [n.strip() for n in listing.splitlines() if n.strip().endswith(".png")]
+        print(f"PHOTOS : {names}")
+        if not names:
+            failures.append("capture : rien dans les photos")
+        else:
+            adb("pull", f"/sdcard/Pictures/KBS WORDS/{names[-1]}", os.path.join(OUT, "capture_partagee.png"))
+
+
+def play_hinted_word():
+    """Demande la solution au Génie, pose le mot à la main et vérifie le score obtenu."""
+    solution = hinted_solution()
+    if solution:
+        play_solution(solution)
+
+
+def new_game():
+    restart()
+    if not tap("JOUER MAINTENANT"):
+        return False
+    tap("Nouvelle partie", scrolls=0, required=False)
+    if not wait_for("Sac", 60):
+        failures.append("la partie ne s'ouvre pas")
+        return False
+    time.sleep(6)
+    return True
+
+
+def feat():
+    """Cherche un tirage riche, joue le beau coup, puis vérifie les étincelles, la capture et le partage."""
+    for attempt in range(5):
+        if not new_game():
+            return
+        solution = hinted_solution()
+        if solution and is_great(solution):
+            play_solution(solution)
+            return
+    print("FÊTE : aucun tirage assez riche en cinq parties, non vérifiée sur cet émulateur")
 
 
 def report(name, wait=2.0, expect=()):
@@ -320,14 +405,8 @@ SHORT_WORDS = (
 def advice():
     """Joue exprès un mot de deux lettres et vérifie que le Génie montre mieux sur le plateau."""
     for _ in range(3):
-        restart()
-        if not tap("JOUER MAINTENANT"):
+        if not new_game():
             return
-        tap("Nouvelle partie", scrolls=0, required=False)
-        if not wait_for("Sac", 60):
-            failures.append("conseil : la partie ne s'ouvre pas")
-            return
-        time.sleep(6)
         letters = [t[0] for t in rack()]
         word = next((w for w in SHORT_WORDS if w[0] in letters and w[1] in letters), None)
         if word is not None:
@@ -531,7 +610,7 @@ def main():
     # Journal enregistré au fil de l'eau : il reste lisible même si l'émulateur s'arrête en route.
     live = open(os.path.join(OUT, "logcat_direct.txt"), "wb")
     follower = subprocess.Popen(["adb", "logcat"], stdout=live, stderr=subprocess.STDOUT)
-    for step in (game, advice, dictionary, menus, duel, training, challenges, tournament, settings, looks):
+    for step in (game, advice, feat, dictionary, menus, duel, training, challenges, tournament, settings, looks):
         print(f"--- {step.__name__}")
         try:
             step()

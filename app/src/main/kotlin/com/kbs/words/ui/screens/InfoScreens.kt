@@ -103,6 +103,9 @@ fun SettingsScreen(app: AppViewModel) {
             SwitchRow("Conseil après chaque mot", "Montre s'il y avait mieux à jouer (avec les aides).", s.coach) { on ->
                 app.update { it.copy(coach = on) }
             }
+            SwitchRow("Fête des beaux coups", "Étincelles et capture à partir de 30 points ou avec vos 7 lettres.", s.celebrate) { on ->
+                app.update { it.copy(celebrate = on) }
+            }
         }
 
         SectionTitle("Animations et lisibilité")

@@ -31,6 +31,8 @@ data class Settings(
     val aids: Boolean = true,
     /** Après chaque mot validé, montrer s'il y avait mieux à jouer (avec les aides). */
     val coach: Boolean = true,
+    /** Étincelles et capture après un coup d'au moins 30 points ou des sept lettres. */
+    val celebrate: Boolean = true,
     /** Durée par tour en secondes, 0 = sans chronomètre. */
     val turnSeconds: Int = 0,
     val activeProfile: Long = 0,
@@ -57,6 +59,7 @@ class SettingsStore(private val context: Context) {
         val highContrast = booleanPreferencesKey("highContrast")
         val aids = booleanPreferencesKey("aids")
         val coach = booleanPreferencesKey("coach")
+        val celebrate = booleanPreferencesKey("celebrate")
         val turnSeconds = intPreferencesKey("turnSeconds")
         val activeProfile = longPreferencesKey("activeProfile")
         val splash = booleanPreferencesKey("splash")
@@ -80,6 +83,7 @@ class SettingsStore(private val context: Context) {
             highContrast = p[Keys.highContrast] ?: d.highContrast,
             aids = p[Keys.aids] ?: d.aids,
             coach = p[Keys.coach] ?: d.coach,
+            celebrate = p[Keys.celebrate] ?: d.celebrate,
             turnSeconds = p[Keys.turnSeconds] ?: d.turnSeconds,
             activeProfile = p[Keys.activeProfile] ?: d.activeProfile,
             splash = p[Keys.splash] ?: d.splash,
@@ -106,6 +110,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.highContrast] = s.highContrast
             p[Keys.aids] = s.aids
             p[Keys.coach] = s.coach
+            p[Keys.celebrate] = s.celebrate
             p[Keys.turnSeconds] = s.turnSeconds
             p[Keys.activeProfile] = s.activeProfile
             p[Keys.splash] = s.splash
