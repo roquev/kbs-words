@@ -191,54 +191,69 @@ def bonded(serial):
     return bool(block and re.search(r"[0-9A-FX]{2}:[0-9A-FX]{2}", block.group(1)))
 
 
+def found_devices(serial):
+    """Appareils détectés : ce qui est listé sous « Available devices » (pas le nom du téléphone)."""
+    nodes = dump(serial)
+    limit = next((b[3] for t, b in nodes if t == "Available devices"), None)
+    if limit is None:
+        return []
+    return [(t, b) for t, b in nodes if b[1] >= limit and "Bluetooth address" not in t]
+
+
+def open_pairing(serial):
+    adb(serial, "shell", "am", "force-stop", "com.android.settings")
+    adb(serial, "shell", "am", "start", "-a", "android.settings.BLUETOOTH_SETTINGS")
+    time.sleep(5)
+    tap(serial, "Pair new device", scrolls=2, required=False)
+    time.sleep(3)
+
+
 def pair():
     """Associe les deux émulateurs, comme le ferait une personne dans les réglages."""
     for serial in (HOST, GUEST):
         if not bluetooth_on(serial):
             failures.append(f"{NAME[serial]} : Bluetooth impossible à activer")
             return False
-        print(NAME[serial], "Bluetooth activé, nom :", adb(serial, "shell", "settings", "get", "secure", "bluetooth_name").strip())
-    wanted = adb(HOST, "shell", "settings", "get", "secure", "bluetooth_name").strip()
+        print(NAME[serial], "Bluetooth activé", flush=True)
     for attempt in range(3):
-        adb(HOST, "shell", "am", "start", "-a", "android.bluetooth.adapter.action.REQUEST_DISCOVERABLE",
-            "--ei", "android.bluetooth.adapter.extra.DISCOVERABLE_DURATION", "300")
-        time.sleep(3)
-        for label in ("Allow", "ALLOW"):
-            if tap(HOST, label, scrolls=0, required=False):
-                break
-        adb(GUEST, "shell", "am", "force-stop", "com.android.settings")
-        adb(GUEST, "shell", "am", "start", "-a", "android.settings.BLUETOOTH_SETTINGS")
-        time.sleep(4)
-        print("réglages invité :", texts(GUEST)[:30])
-        tap(GUEST, "Pair new device", scrolls=2, required=False)
-        found = False
-        for _ in range(30):
-            if tap(GUEST, wanted, scrolls=0, required=False):
-                found = True
+        # L'écran « Pair new device » rend aussi le téléphone visible.
+        open_pairing(HOST)
+        open_pairing(GUEST)
+        devices = []
+        for _ in range(8):
+            devices = found_devices(GUEST)
+            if devices:
                 break
             time.sleep(2)
-        if not found:
-            print(f"essai {attempt + 1} : « {wanted} » introuvable ; écran : {texts(GUEST)[:30]}")
+        print(f"essai {attempt + 1} : appareils vus par l'invité : {[t for t, _ in devices]}")
+        shot(HOST, "association")
+        shot(GUEST, "association")
+        if not devices:
+            print(f"  hôte {texts(HOST)[:20]}\n  invité {texts(GUEST)[:20]}")
             continue
-        for _ in range(30):
+        press(GUEST, center(devices[0][1]))
+        for step in range(8):
             for serial in (HOST, GUEST):
-                seen = texts(serial)
-                for label in ("Pair", "PAIR", "Pair & connect", "PAIR & CONNECT"):
-                    if label in seen:
-                        print(f"demande d'association sur {NAME[serial]} : {seen[:20]}")
-                        tap(serial, label, scrolls=0, required=False)
-                        break
-                else:
-                    if any("pairing request" in t.lower() for t in seen):
-                        tap(serial, "Pairing request", prefix=True, scrolls=0, required=False)
+                nodes = dump(serial)
+                seen = [t for t, _ in nodes]
+                button = next((b for t, b in nodes if t.lower() in ("pair", "pair & connect", "ok")), None)
+                if button:
+                    print(f"  demande d'association sur {NAME[serial]} : {seen[:12]}")
+                    press(serial, center(button))
+                elif step == 1:
+                    print(f"  écran {NAME[serial]} : {seen[:12]}")
+                    shot(serial, "demande")
             if bonded(HOST) and bonded(GUEST):
                 print("OK : les deux émulateurs sont associés")
                 return True
-            adb(HOST, "shell", "cmd", "statusbar", "expand-notifications")
-            time.sleep(1)
-            if not tap(HOST, "Pair & connect", scrolls=0, required=False):
-                tap(HOST, "Pairing request", prefix=True, scrolls=0, required=False)
-            adb(HOST, "shell", "cmd", "statusbar", "collapse")
+            if step in (2, 5):
+                adb(HOST, "shell", "cmd", "statusbar", "expand-notifications")
+                time.sleep(2)
+                print(f"  notifications hôte : {texts(HOST)[:30]}")
+                shot(HOST, "notifications")
+                tap(HOST, "Pair & connect", scrolls=0, required=False) or tap(
+                    HOST, "Pairing request", prefix=True, scrolls=0, required=False)
+                adb(HOST, "shell", "cmd", "statusbar", "collapse")
         print(f"essai {attempt + 1} : pas associés ; hôte {texts(HOST)[:20]} ; invité {texts(GUEST)[:20]}")
     failures.append("association Bluetooth des émulateurs impossible")
     return False

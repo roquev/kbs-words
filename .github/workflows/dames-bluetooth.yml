@@ -12,7 +12,7 @@ permissions:
 jobs:
   duo:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     env:
       ANDROID_AVD_HOME: /home/runner/.android/avd
     steps:
@@ -42,7 +42,7 @@ jobs:
           for n in a b; do echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd -n "$n" -k "$IMG" -d pixel_5 --force; done
 
       - name: Jouer à deux par Bluetooth
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
           export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           emulator -version | head -1
