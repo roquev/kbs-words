@@ -31,6 +31,7 @@ jobs:
 
       - name: Préparer deux téléphones virtuels
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libpulse0 > /dev/null
           SDK="$ANDROID_HOME"
           IMG="system-images;android-34;google_apis;x86_64"
           yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
@@ -47,7 +48,8 @@ jobs:
               -no-boot-anim -no-snapshot -camera-back none -memory 3072 -cores 2 > "emulateur-${pair%:*}.log" 2>&1 &
           done
           for s in emulator-5554 emulator-5556; do
-            timeout 600 bash -c "until [ \"\$(adb -s $s shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 5; done"
+            timeout 420 bash -c "until [ \"\$(adb -s $s shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 5; done" \
+              || { echo "$s ne démarre pas"; tail -30 emulateur-a.log emulateur-b.log; exit 1; }
             adb -s $s shell settings put global hide_error_dialogs 1
             adb -s $s shell input keyevent 82
             adb -s $s shell settings put system screen_off_timeout 1800000
