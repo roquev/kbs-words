@@ -22,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.kbs.dames.ui.components.Appearance
 import com.kbs.dames.ui.components.LocalAppearance
 import com.kbs.dames.ui.screens.AcademyScreen
+import com.kbs.dames.ui.screens.BluetoothScreen
 import com.kbs.dames.ui.screens.LooksScreen
 import com.kbs.dames.ui.screens.ChallengesScreen
 import com.kbs.dames.ui.screens.HomeScreen
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
             Screen.Home -> HomeScreen(app, gameModel)
             is Screen.Setup -> SetupScreen(app, gameModel, screen.mode)
             Screen.Play -> PlayScreen(app, gameModel)
+            Screen.Bluetooth -> BluetoothScreen(app, gameModel)
             Screen.Academy -> AcademyScreen(app)
             is Screen.Lesson -> LessonScreen(app, screen.id)
             Screen.Challenges -> ChallengesScreen(app)

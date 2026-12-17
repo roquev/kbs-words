@@ -174,8 +174,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "dames-v1.2.0-essai.${{ github.run_number }}" \
+          gh release create "dames-v1.3.0-essai.${{ github.run_number }}" \
             dist/KBS_DAMES_EMPIRE_DES_STRATEGES.apk dist/KBS_DAMES_EMPIRE_DES_STRATEGES.aab dist/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "KBS DAMES 1.2.0 (essai ${{ github.run_number }})" \
+            --title "KBS DAMES 1.3.0 (essai ${{ github.run_number }})" \
             --notes "À installer sur le téléphone : KBS_DAMES_EMPIRE_DES_STRATEGES.apk. Version d'essai, signée avec une clé temporaire (voir dames/docs/SIGNATURE.md). Le fichier .aab sert uniquement à une publication sur le Play Store."

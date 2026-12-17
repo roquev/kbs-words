@@ -59,10 +59,12 @@ import com.kbs.dames.engine.Side
 import com.kbs.dames.engine.Variant
 import com.kbs.dames.ui.AppViewModel
 import com.kbs.dames.ui.GameViewModel
+import com.kbs.dames.ui.LinkPhase
 import com.kbs.dames.ui.MatchConfig
 import com.kbs.dames.ui.Screen
 import com.kbs.dames.ui.components.Chip
 import com.kbs.dames.ui.components.Choices
+import com.kbs.dames.ui.components.FrameButton
 import com.kbs.dames.ui.components.GoldButton
 import com.kbs.dames.ui.components.Page
 import com.kbs.dames.ui.components.Panel
@@ -205,6 +207,14 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
                 "${Variant.valueOf(app.settings.variant).label} · niveau ${app.settings.aiLevel} (${Level.of(app.settings.aiLevel).label})",
                 color = p.muted, style = MaterialTheme.typography.bodyMedium,
             )
+
+            FrameButton("JOUER PAR BLUETOOTH", { app.go(Screen.Bluetooth) }, Modifier.fillMaxWidth().heightIn(min = 60.dp))
+            if (vm.bluetooth.connected || vm.bluetooth.phase == LinkPhase.LOST) {
+                Panel(onClick = { app.go(Screen.Play) }) {
+                    Text("Revenir à la partie Bluetooth", color = p.bright, style = MaterialTheme.typography.labelLarge)
+                    Text(vm.config?.title ?: "", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
 
             for (saved in app.saved.take(3)) {
                 Panel(onClick = { if (vm.resume(saved)) app.go(Screen.Play) else app.refresh() }) {

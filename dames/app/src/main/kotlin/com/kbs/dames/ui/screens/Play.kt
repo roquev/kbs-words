@@ -41,6 +41,7 @@ import com.kbs.dames.engine.Piece
 import com.kbs.dames.engine.Side
 import com.kbs.dames.ui.AppViewModel
 import com.kbs.dames.ui.GameViewModel
+import com.kbs.dames.ui.LinkPhase
 import com.kbs.dames.ui.Screen
 import com.kbs.dames.ui.components.BoardStyle
 import com.kbs.dames.ui.components.BoardView
@@ -135,6 +136,18 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
     var confirm by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(false) }
 
+    val bluetooth = vm.bluetooth
+    /** Partie par Bluetooth : le camp de ce téléphone. */
+    val mine = config.localSide
+    if (mine != null) {
+        // L'écran reste allumé pendant qu'on attend le coup de l'adversaire.
+        DisposableEffect(view) {
+            view.keepScreenOn = true
+            onDispose { view.keepScreenOn = false }
+        }
+        LaunchedEffect(bluetooth.openBoard) { if (bluetooth.openBoard) bluetooth.boardShown() }
+    }
+
     val bottom = if (vm.board()?.flipped == true) Side.BLACK else Side.GOLD
 
     @Composable
@@ -162,19 +175,41 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
         val board = vm.board() ?: return
         val moves = game.moves.size
         val result = game.result
+        if (mine != null) LinkStatus(app, vm)
         if (result != null) {
             Panel {
                 Text(result.label, style = MaterialTheme.typography.titleLarge, color = p.champagne)
                 for (t in vm.newTrophies) Text("Nouveau trophée : ${t.title}", color = p.bright)
                 if (vm.recordId > 0) GoldButton("Analyser la partie", { app.replace(Screen.Review(vm.recordId)) }, Modifier.fillMaxWidth())
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (config.mode != "TOURNAMENT") {
+                    if (mine != null) {
+                        FrameButton(
+                            if (bluetooth.rematchSent) "Revanche proposée…" else "Revanche",
+                            { bluetooth.offerRematch() }, Modifier.weight(1f), bluetooth.connected && !bluetooth.rematchSent,
+                        )
+                    } else if (config.mode != "TOURNAMENT") {
                         FrameButton("Revanche", { vm.start(config, if (config.mode == "PRACTICE") game.start else null) }, Modifier.weight(1f))
                     } else {
                         FrameButton("Voir le tournoi", { app.back() }, Modifier.weight(1f))
                     }
-                    FrameButton("Accueil", { app.home() }, Modifier.weight(1f))
+                    FrameButton(
+                        if (mine != null) "Quitter" else "Accueil",
+                        {
+                            if (mine != null) bluetooth.quit()
+                            app.home()
+                        },
+                        Modifier.weight(1f),
+                    )
                 }
+            }
+        } else if (mine != null) {
+            if (vm.message.isNotEmpty()) Text(vm.message, color = p.bright)
+            if (bluetooth.drawSent) Text("Nulle proposée, en attente de la réponse…", color = p.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (board.path.isNotEmpty()) FrameButton("Annuler", { vm.cancelSelection() }, Modifier.weight(1f))
+                FrameButton("Nulle", { confirm = "draw" }, Modifier.weight(1f), bluetooth.connected && !bluetooth.drawSent)
+                FrameButton("Abandon", { confirm = "resign" }, Modifier.weight(1f), bluetooth.connected)
+                FrameButton("Quitter", { confirm = "quit" }, Modifier.weight(1f))
             }
         } else {
             if (vm.message.isNotEmpty()) Text(vm.message, color = p.bright)
@@ -229,8 +264,12 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
 
     when (confirm) {
         "resign" -> Confirm(
-            "Abandonner ?", "${config.name(game.turn)} perd la partie.", "Abandonner",
-            { confirm = ""; vm.resign(game.turn) }, { confirm = "" },
+            "Abandonner ?", "${config.name(mine ?: game.turn)} perd la partie.", "Abandonner",
+            { confirm = ""; vm.resign(mine ?: game.turn) }, { confirm = "" },
+        )
+        "quit" -> Confirm(
+            "Quitter la partie ?", "Elle s'arrête sans vainqueur. Pour concéder, utilisez « Abandon ».", "Quitter",
+            { confirm = ""; bluetooth.quit(); app.home() }, { confirm = "" },
         )
         "restart" -> Confirm(
             "Recommencer ?", "La partie en cours sera effacée.", "Recommencer",
@@ -238,8 +277,50 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
         )
         "draw" -> Confirm(
             "Proposer la nulle ?",
-            if (config.aiSide == null) "Les deux joueurs sont d'accord pour la nulle ?" else "Le Grand Maître décidera selon la position.",
+            when {
+                mine != null -> "${config.name(mine.other)} devra accepter."
+                config.aiSide == null -> "Les deux joueurs sont d'accord pour la nulle ?"
+                else -> "Le Grand Maître décidera selon la position."
+            },
             "Oui", { confirm = ""; vm.offerDraw() }, { confirm = "" },
         )
+    }
+
+    if (mine != null) {
+        if (bluetooth.drawReceived && !game.over) {
+            Confirm(
+                "Partie nulle ?", "${config.name(mine.other)} propose la nulle.", "Accepter",
+                { bluetooth.answerDraw(true) }, { bluetooth.answerDraw(false) }, no = "Refuser",
+            )
+        }
+        if (bluetooth.rematchReceived && game.over) {
+            Confirm(
+                "Revanche ?", "${config.name(mine.other)} propose une revanche.", "Accepter",
+                { bluetooth.answerRematch(true) }, { bluetooth.answerRematch(false) }, no = "Refuser",
+            )
+        }
+    }
+}
+
+/** État de la liaison avec l'autre téléphone. */
+@Composable
+private fun LinkStatus(app: AppViewModel, vm: GameViewModel) {
+    val p = LocalPalette.current
+    val bluetooth = vm.bluetooth
+    when (bluetooth.phase) {
+        LinkPhase.LOST -> Panel {
+            Text("Connexion perdue. La partie est gardée et les pendules attendent.", color = p.bright)
+            if (bluetooth.notice.isNotEmpty()) Text(bluetooth.notice, color = p.muted)
+            Text(
+                if (bluetooth.isHost) "En attente du retour de l'adversaire…" else "Rapprochez les deux téléphones.",
+                color = p.muted,
+            )
+            FrameButton("Se reconnecter", { bluetooth.reconnect() }, Modifier.fillMaxWidth())
+        }
+        LinkPhase.OFF -> Panel {
+            Text(bluetooth.notice.ifEmpty { "La liaison Bluetooth est fermée." }, color = p.bright)
+            FrameButton("Retour à l'accueil", { app.home() }, Modifier.fillMaxWidth())
+        }
+        else -> if (bluetooth.notice.isNotEmpty()) Text(bluetooth.notice, color = p.muted)
     }
 }

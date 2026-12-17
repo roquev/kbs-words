@@ -343,6 +343,15 @@ def scenario():
                 shot("tournoi")
     launch()
 
+    print("--- Bluetooth")
+    top()
+    if tap("JOUER PAR BLUETOOTH"):
+        expect("Associez les deux", "écran Bluetooth", 0)
+        expect("Réglages Bluetooth", "écran Bluetooth")
+        shot("bluetooth")
+        alive("écran Bluetooth")
+    launch()
+
     for tile, expected in (
         ("Bibliothèque", "Parties terminées"), ("Analyseur KBS", "Erreur décisive"),
         ("Panthéon", "Première partie"), ("Profil", "Statistiques"), ("Paramètres", "Contraste renforcé"),

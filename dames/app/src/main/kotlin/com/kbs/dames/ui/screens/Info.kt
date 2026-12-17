@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.kbs.dames.BuildConfig
 import com.kbs.dames.R
 import com.kbs.dames.engine.Level
 import com.kbs.dames.engine.Variant
@@ -129,7 +130,7 @@ fun AboutScreen(app: AppViewModel) {
             Text("Conception et direction du projet : K.B.SYLVESTRE.", textAlign = TextAlign.Center)
             Text("« $MOTTO »", color = p.champagne, textAlign = TextAlign.Center)
             Text(BRAND_LINE, color = p.primary, style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
-            Text("Version 1.0.0 · fonctionne sans Internet · aucune publicité, aucun compte.", color = p.muted, textAlign = TextAlign.Center)
+            Text("Version ${BuildConfig.VERSION_NAME} · fonctionne sans Internet · aucune publicité, aucun compte.", color = p.muted, textAlign = TextAlign.Center)
         }
     }
 }

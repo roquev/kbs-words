@@ -205,6 +205,8 @@ fun BoardView(model: BoardModel, style: BoardStyle, modifier: Modifier = Modifie
                     }
                 }
 
+                drawSignature(side, frame)
+
                 fun mark(square: Int, color: Color) = drawRect(color, origin(square), Size(cell, cell))
                 fun center(square: Int) = origin(square) + Offset(cell / 2, cell / 2)
 

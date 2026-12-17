@@ -2,15 +2,21 @@ package com.kbs.dames.ui.components
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Typeface
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -101,6 +107,27 @@ fun pieceArt(id: String): PieceArt {
         fun load(kind: String) = Images.load(context, "pieces/${name}_$kind.webp")
         PieceArt(load("or_pion"), load("or_dame"), load("noir_pion"), load("noir_dame"))
     }
+}
+
+const val BOARD_SIGNATURE = "K.B.SYLVESTRE"
+
+/** Plaque au nom du créateur, au milieu du bord inférieur de tous les damiers. */
+fun DrawScope.drawSignature(side: Float, frame: Float) {
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = frame * 0.70f
+        typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
+        textAlign = android.graphics.Paint.Align.CENTER
+        letterSpacing = 0.08f
+        color = 0xFFF8E3A3.toInt()
+    }
+    val width = paint.measureText(BOARD_SIGNATURE) + frame * 1.2f
+    val height = frame * 0.94f
+    val corner = CornerRadius(height * 0.3f)
+    val topLeft = Offset((side - width) / 2, side - frame + (frame - height) / 2)
+    drawRoundRect(Color(0xF2100C06), topLeft, Size(width, height), corner)
+    drawRoundRect(Color(0xFFD4AF37), topLeft, Size(width, height), corner, style = Stroke(frame * 0.07f))
+    val baseline = topLeft.y + height / 2 - (paint.ascent() + paint.descent()) / 2
+    drawContext.canvas.nativeCanvas.drawText(BOARD_SIGNATURE, side / 2, baseline, paint)
 }
 
 /** Dessine un pion dont le disque a le rayon voulu. */

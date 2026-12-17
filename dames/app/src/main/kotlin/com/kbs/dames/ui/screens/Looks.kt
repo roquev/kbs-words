@@ -33,6 +33,7 @@ import com.kbs.dames.ui.components.SectionTitle
 import com.kbs.dames.ui.components.boardImage
 import com.kbs.dames.ui.components.boardLook
 import com.kbs.dames.ui.components.drawPiece
+import com.kbs.dames.ui.components.drawSignature
 import com.kbs.dames.ui.components.pieceArt
 import com.kbs.dames.ui.components.pieceLook
 import com.kbs.dames.ui.theme.LocalPalette
@@ -48,6 +49,7 @@ private fun Preview(board: String, pieces: String, squares: Int, modifier: Modif
         drawImage(image, dstSize = IntSize(side.roundToInt(), side.roundToInt()), filterQuality = FilterQuality.Medium)
         val frame = side * BOARD_FRAME
         val cell = (side - 2 * frame) / squares
+        drawSignature(side, frame)
         val rows = if (squares == 10) 4 else 3
         for (r in 0 until squares) for (c in 0 until squares) {
             if ((r + c) % 2 == 0) continue

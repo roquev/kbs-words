@@ -54,5 +54,11 @@ Certaines finales ne demandent que le premier coup.
 
 ## Données locales
 Room `kbs_dames.db` : profils, parties, parties en cours, trophées, tournois, progression.
-DataStore : réglages. Sauvegarde/restauration manuelle en JSON. Aucune permission Android, aucun
-accès réseau, aucune collecte.
+DataStore : réglages. Sauvegarde/restauration manuelle en JSON. Seules permissions : Bluetooth
+(« Appareils à proximité » à partir d'Android 12). Aucun accès à Internet ni à la position, aucune collecte.
+
+## Jeu par Bluetooth
+Liaison RFCOMM sécurisée entre deux appareils déjà associés (`net/BluetoothLink.kt`). Les messages
+(`engine/DuelLink.kt`) sont courts : un coup porte son rang et il n'est accepté que s'il est légal et
+au bon tour. Celui qui crée la partie fait foi ; après une coupure, la version la plus avancée qui
+prolonge la sienne est reprise. Chaque téléphone ne fait tomber que sa propre pendule.
