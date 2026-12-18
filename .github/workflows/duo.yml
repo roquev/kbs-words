@@ -8,6 +8,10 @@ on:
       run_id:
         description: Numéro de la construction dont l'APK est essayé
         required: true
+      cut:
+        description: Qui éteint son Bluetooth pour l'essai de coupure (host, guest ou none pour sauter)
+        required: false
+        default: host
 
 permissions:
   contents: write
@@ -67,7 +71,7 @@ jobs:
             adb -s $s shell settings put system screen_off_timeout 1800000
           done
           sleep 30
-          python3 -u tools/duo_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
+          DUO_CUT='${{ inputs.cut }}' python3 -u tools/duo_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
 
       - name: Journaux des émulateurs
         if: always()

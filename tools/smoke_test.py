@@ -425,15 +425,18 @@ SHORT_WORDS = (
 
 def advice():
     """Joue exprès un mot de deux lettres et vérifie que le Génie montre mieux sur le plateau."""
-    for _ in range(3):
+    for _ in range(6):
         if not new_game():
             return
+        # Si l'IA a ouvert la partie, le centre est déjà pris : le mot faible serait collé à ses lettres.
+        if any(" joue " in t for t in visible()):
+            continue
         letters = [t[0] for t in rack()]
         word = next((w for w in SHORT_WORDS if w[0] in letters and w[1] in letters), None)
         if word is not None:
             break
     else:
-        failures.append("conseil : aucun chevalet avec un mot de deux lettres en trois parties")
+        failures.append("conseil : aucune partie où le joueur ouvre avec un mot de deux lettres en six parties")
         return
     print(f"CONSEIL : mot volontairement faible « {word} »")
     place_word(word, 7, 7, False)

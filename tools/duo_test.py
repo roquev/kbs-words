@@ -614,26 +614,35 @@ def scenario():
             failures.append(f"{NAME[serial]} n'a posé aucun mot pendant l'essai")
     print(f"mots posés : hôte {stats['words'][HOST]}, invité {stats['words'][GUEST]}")
 
-    print("--- Coupure et reconnexion")
-    before = same_state("avant coupure")
-    adb(GUEST, "shell", "svc", "bluetooth", "disable")
-    time.sleep(3)
-    print("appareils après la coupure :", subprocess.run(["adb", "devices"], capture_output=True, text=True).stdout.replace("\n", " | "))
-    expect(HOST, "Connexion perdue", "coupure vue par l'hôte", 40, scrolls=False)
-    expect(GUEST, "Connexion perdue", "coupure vue par l'invité", 40, scrolls=False)
-    shot(HOST, "coupure")
-    shot(GUEST, "coupure")
-    bluetooth_on(GUEST)
-    tap(HOST, "Reconnecter", scrolls=0)
-    time.sleep(2)
-    tap(GUEST, "Reconnecter", scrolls=0)
-    time.sleep(8)
-    after = same_state("après reconnexion", 45)
-    if before and after and before != after:
-        failures.append(f"reconnexion : les scores ont changé ({before} -> {after})")
-    shot(GUEST, "reconnecte")
-    shot(HOST, "reconnecte")
-    one_turn("apres_reconnexion", "word")
+    cut = os.environ.get("DUO_CUT", "host")  # qui éteint son Bluetooth : host, guest, ou none pour sauter l'essai
+    if cut != "none":
+        print(f"--- Coupure et reconnexion (Bluetooth éteint sur {cut})")
+        cutter = HOST if cut == "host" else GUEST
+        before = same_state("avant coupure")
+        adb(cutter, "shell", "svc", "bluetooth", "disable")
+        for second in (3, 10, 25):
+            time.sleep(second if second == 3 else second - (3 if second == 10 else 10))
+            state = subprocess.run(["adb", "-s", cutter, "get-state"], capture_output=True, text=True, timeout=30)
+            qemu = subprocess.run(["pgrep", "-fc", f"qemu.*-port {cutter[-4:]}"], capture_output=True, text=True).stdout.strip()
+            print(f"{second:>3} s après la coupure : {NAME[cutter]} état={state.stdout.strip() or state.stderr.strip()} processus qemu={qemu}", flush=True)
+        other = GUEST if cutter == HOST else HOST
+        expect(other, "Connexion perdue", f"coupure vue par {NAME[other]}", 40, scrolls=False)
+        expect(cutter, "Connexion perdue", f"coupure vue par {NAME[cutter]}", 40, scrolls=False)
+        shot(HOST, "coupure")
+        shot(GUEST, "coupure")
+        bluetooth_on(cutter)
+        tap(HOST, "Reconnecter", scrolls=0)
+        time.sleep(2)
+        tap(GUEST, "Reconnecter", scrolls=0)
+        time.sleep(8)
+        after = same_state("après reconnexion", 45)
+        if before and after and before != after:
+            failures.append(f"reconnexion : les scores ont changé ({before} -> {after})")
+        shot(GUEST, "reconnecte")
+        shot(HOST, "reconnecte")
+        one_turn("apres_reconnexion", "word")
+    else:
+        print("--- Coupure sautée (DUO_CUT=none)")
 
     print("--- Abandon et revanche")
     mover, other = mover_and_other()
