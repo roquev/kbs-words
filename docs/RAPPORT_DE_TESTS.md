@@ -101,11 +101,13 @@ Résultats réels, obtenus sur GitHub avec l'APK livré (construction n° 502469
   association, création et jonction de la partie, mots posés à la main à tour de rôle, passe, échange,
   abandon, écran de résultat des deux côtés, revanche, nouveau mot, départ de l'adversaire. Après chaque
   tour, scores, sac et plateau sont identiques sur les deux écrans (plateau comparé pixel par pixel).
-  Parcours sans coupure : réussi 2 fois sur 2 avec l'APK livré (0 problème).
+  Parcours sans coupure : réussi 2 fois (0 problème) ; 2 autres fois, un des téléphones virtuels s'est
+  arrêté de lui-même pendant l'abandon. Ces essais ont été faits sur deux constructions du même code.
 - Coupure puis retour (appli de l'invité arrêtée brutalement puis relancée, l'invité rejoint la partie de
-  l'hôte) : réussi 2 fois sur 3 avec l'APK livré, scores, sac et plateau retrouvés à l'identique et partie
-  poursuivie ; lors du 3e essai, la reconnexion a réussi aussi, puis un des deux téléphones virtuels s'est
-  arrêté plus tard, à l'étape de l'abandon.
+  l'hôte), 4 essais avec l'APK livré : 2 réussis de bout en bout (scores, sac et plateau retrouvés à
+  l'identique, partie poursuivie, abandon, revanche, départ) ; 1 où la reconnexion a réussi puis un
+  téléphone virtuel s'est arrêté plus tard, à l'étape de l'abandon ; 1 où un téléphone virtuel s'est arrêté
+  dès la coupure.
 - Limite de l'essai : les téléphones virtuels s'arrêtent parfois d'eux-mêmes pendant les échanges
   Bluetooth (observé aussi sans coupure), et dans les 5 essais où la radio Bluetooth d'un téléphone virtuel
   a été éteinte, l'émulateur s'est arrêté. La reconnexion après extinction du Bluetooth n'a donc pas pu
