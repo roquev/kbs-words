@@ -25,14 +25,14 @@ object SaveCodec {
         return java.lang.Long.toHexString(c.value)
     }
 
-    private fun ints(list: List<Int>): String = list.joinToString(",")
-    private fun parseInts(s: String): MutableList<Int> =
+    internal fun ints(list: List<Int>): String = list.joinToString(",")
+    internal fun parseInts(s: String): MutableList<Int> =
         if (s.isEmpty()) mutableListOf() else s.split(",").map { it.toInt() }.toMutableList()
 
-    private fun placed(list: List<Placement>): String =
+    internal fun placed(list: List<Placement>): String =
         list.joinToString(",") { "${it.cell}:${Tile.of(it.letter, it.blank)}" }
 
-    private fun parsePlaced(s: String): List<Placement> =
+    internal fun parsePlaced(s: String): List<Placement> =
         if (s.isEmpty()) {
             emptyList()
         } else {
@@ -42,18 +42,34 @@ object SaveCodec {
             }
         }
 
-    fun encode(game: Game): String {
+    fun encode(game: Game): String = write(game, viewer = null, anonymous = false)
+
+    /**
+     * La partie telle que le joueur [viewer] a le droit de la connaître, pour l'envoyer à l'autre téléphone :
+     * ni le contenu du sac, ni le chevalet adverse, ni le numéro de tirage qui permettrait de les retrouver
+     * (leurs cases sont remplacées par des jetons vides), ni les identifiants de profil de ce téléphone.
+     * La partie terminée est envoyée entière : plus rien n'est caché.
+     */
+    fun encodeFor(game: Game, viewer: Int): String =
+        if (game.isOver) write(game, viewer = null, anonymous = true) else write(game, viewer, anonymous = true)
+
+    private fun write(game: Game, viewer: Int?, anonymous: Boolean): String {
+        val hiding = viewer != null
         val out = StringBuilder(HEADER)
-        out.append("\nG\t${game.language.code}\t${game.seed}\t${game.current}\t${game.scoreless}\t${game.endReason.name}\t${game.resigned}")
-        for (p in game.players) {
-            out.append("\nP\t${p.aiLevel}\t${p.profileId}\t${p.score}\t${ints(p.rack)}\t${clean(p.name)}")
+        val seed = if (hiding) 0L else game.seed
+        out.append("\nG\t${game.language.code}\t$seed\t${game.current}\t${game.scoreless}\t${game.endReason.name}\t${game.resigned}")
+        for ((i, p) in game.players.withIndex()) {
+            val rack = if (hiding && i != viewer) List(p.rack.size) { 0 } else p.rack
+            val profile = if (anonymous) 0L else p.profileId
+            out.append("\nP\t${p.aiLevel}\t$profile\t${p.score}\t${ints(rack)}\t${clean(p.name)}")
         }
         val cells = (0 until SIZE * SIZE).filter { !game.board.isEmpty(it) }
         out.append("\nB\t" + cells.joinToString(",") { "$it:${game.board.tile(it)}" })
-        out.append("\nS\t${ints(game.bag)}")
+        out.append("\nS\t${ints(if (hiding) List(game.bag.size) { 0 } else game.bag)}")
         for (t in game.history) {
+            val before = if (hiding && t.player != viewer) emptyList() else t.rackBefore
             out.append(
-                "\nH\t${t.player}\t${t.type.name}\t${t.score}\t${t.exchanged}\t${ints(t.rackBefore)}" +
+                "\nH\t${t.player}\t${t.type.name}\t${t.score}\t${t.exchanged}\t${ints(before)}" +
                     "\t${placed(t.placements)}\t${t.words.joinToString(",")}",
             )
         }

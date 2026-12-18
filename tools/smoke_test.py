@@ -513,6 +513,17 @@ def menus():
             report(label.replace(" ", "_"), expect=expected)
 
 
+def bluetooth_screen():
+    """L'écran Bluetooth s'ouvre sans l'autre téléphone, quel que soit l'état de la radio de l'émulateur.
+    La vraie partie à deux est jouée par tools/duo_test.py, avec deux émulateurs reliés."""
+    restart()
+    if tap("Jouer par Bluetooth"):
+        texts = report("bluetooth", wait=3)
+        possible = ["Ce téléphone n'a pas le Bluetooth", "Autoriser le Bluetooth", "Le Bluetooth est éteint", "Créer une partie"]
+        if not any(wanted in t for wanted in possible for t in texts):
+            failures.append(f"écran Bluetooth : aucun des états prévus ne s'affiche : {texts[:15]}")
+
+
 def duel():
     restart()
     if tap("Duel même appareil") and tap("Commencer"):
@@ -631,7 +642,7 @@ def main():
     # Journal enregistré au fil de l'eau : il reste lisible même si l'émulateur s'arrête en route.
     live = open(os.path.join(OUT, "logcat_direct.txt"), "wb")
     follower = subprocess.Popen(["adb", "logcat"], stdout=live, stderr=subprocess.STDOUT)
-    for step in (game, advice, feat, dictionary, menus, duel, training, challenges, tournament, settings, looks):
+    for step in (game, advice, feat, dictionary, menus, duel, bluetooth_screen, training, challenges, tournament, settings, looks):
         print(f"--- {step.__name__}")
         try:
             step()

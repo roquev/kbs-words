@@ -36,6 +36,7 @@ import com.kbs.words.ui.components.Page
 import com.kbs.words.ui.components.Panel
 import com.kbs.words.ui.components.SectionTitle
 import com.kbs.words.ui.game.GameViewModel
+import com.kbs.words.ui.game.LinkState
 import com.kbs.words.ui.theme.LocalPalette
 import java.text.DateFormat
 import java.util.Date
@@ -46,9 +47,21 @@ import kotlinx.coroutines.withContext
 @Composable
 fun ResultScreen(app: AppViewModel, vm: GameViewModel) {
     val palette = LocalPalette.current
+    // Partie Bluetooth : la revanche relance le plateau sur les deux téléphones. Placé avant tout retour anticipé :
+    // pendant que la nouvelle partie s'ouvre, le résultat est un instant vide et cet effet doit rester actif.
+    val link = vm.link
+    val seenStart = remember { link.started }
+    LaunchedEffect(link.started) {
+        if (vm.linked && link.started != seenStart) app.replace(Screen.Play)
+    }
+    fun home() {
+        if (vm.linked) vm.leaveLink()
+        app.home()
+    }
+
     val result = vm.result
     if (result == null) {
-        Page("Résultat", { app.home() }) { Text("Calcul du résultat…") }
+        Page("Résultat", { home() }) { Text("Calcul du résultat…") }
         return
     }
     val game = result.game
@@ -60,7 +73,7 @@ fun ResultScreen(app: AppViewModel, vm: GameViewModel) {
         else -> "${game.players[winners[0]].name} l'emporte !"
     }
 
-    Page("Fin de partie", { app.home() }) {
+    Page("Fin de partie", { home() }) {
         Text(headline, color = palette.bright, style = MaterialTheme.typography.displaySmall, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         if (result.note.isNotEmpty()) Panel { Text(result.note, color = palette.champagne) }
         Panel {
@@ -90,8 +103,21 @@ fun ResultScreen(app: AppViewModel, vm: GameViewModel) {
             FrameButton("Retour au championnat", { app.home(); app.go(Screen.Tournaments) }, Modifier.fillMaxWidth())
         } else if (result.setup != null) {
             FrameButton("Rejouer", { vm.rematch(); app.replace(Screen.Play) }, Modifier.fillMaxWidth())
+        } else if (vm.linked) {
+            val name = link.peerName.ifEmpty { "Votre adversaire" }
+            when {
+                link.peerLeft -> Panel { Text("$name a quitté la partie.", color = palette.muted) }
+                link.state == LinkState.LOST || link.state == LinkState.IDLE -> {
+                    Panel { Text("La connexion est coupée. Pour une revanche, touchez « Reconnecter » sur les deux téléphones.", color = palette.muted) }
+                    FrameButton("Reconnecter", { link.reconnect() }, Modifier.fillMaxWidth())
+                }
+                link.state != LinkState.CONNECTED -> Panel { Text("Reconnexion…", color = palette.muted) }
+                link.rematchMine -> Panel { Text("Revanche proposée : en attente de $name…", color = palette.champagne) }
+                link.rematchTheirs -> GoldButton("$name propose la revanche : jouer", { link.rematch() }, Modifier.fillMaxWidth())
+                else -> GoldButton("Proposer la revanche", { link.rematch() }, Modifier.fillMaxWidth())
+            }
         }
-        FrameButton("Accueil", { app.home() }, Modifier.fillMaxWidth())
+        FrameButton("Accueil", { home() }, Modifier.fillMaxWidth())
     }
 }
 

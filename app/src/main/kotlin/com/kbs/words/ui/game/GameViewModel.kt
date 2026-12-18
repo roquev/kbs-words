@@ -9,6 +9,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.kbs.words.KbsApp
 import com.kbs.words.audio.Sound
+import com.kbs.words.data.BluetoothPort
 import com.kbs.words.data.ChallengeEntity
 import com.kbs.words.data.SavedEntity
 import com.kbs.words.data.Settings
@@ -18,6 +19,7 @@ import com.kbs.words.engine.AiDecision
 import com.kbs.words.engine.AiLevel
 import com.kbs.words.engine.AiReason
 import com.kbs.words.engine.Board
+import com.kbs.words.engine.EndReason
 import com.kbs.words.engine.Game
 import com.kbs.words.engine.Genius
 import com.kbs.words.engine.Hint
@@ -25,6 +27,10 @@ import com.kbs.words.engine.HintLevel
 import com.kbs.words.engine.Language
 import com.kbs.words.engine.Layout
 import com.kbs.words.engine.Lexicon
+import com.kbs.words.engine.LinkMessage
+import com.kbs.words.engine.LinkOutcome
+import com.kbs.words.engine.LinkReferee
+import com.kbs.words.engine.LinkSeat
 import com.kbs.words.engine.MoveCheck
 import com.kbs.words.engine.PlayerState
 import com.kbs.words.engine.RACK_SIZE
@@ -32,6 +38,7 @@ import com.kbs.words.engine.RuleError
 import com.kbs.words.engine.SaveCodec
 import com.kbs.words.engine.Tournament
 import com.kbs.words.engine.Trophy
+import com.kbs.words.engine.TurnRecord
 import com.kbs.words.engine.TurnType
 import com.kbs.words.ui.components.BoardViewport
 import java.util.Locale
@@ -103,6 +110,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var challengeId = ""
     private var lastSetup: MatchSetup? = null
 
+    /** Liaison Bluetooth avec l'autre téléphone ; l'hôte garde le sac, l'invité ne voit que son chevalet. */
+    val link = LinkController(this, BluetoothPort(application), viewModelScope)
+
+    /** Place de ce téléphone dans une partie Bluetooth (0 hôte, 1 invité), ou -1 hors partie Bluetooth. */
+    var seat by mutableIntStateOf(-1)
+        private set
+    val linked: Boolean get() = seat >= 0
+    val over: Boolean get() = game?.isOver == true
+    val turnSecondsInGame: Int get() = turnSeconds
+
+    /** Partie Bluetooth déjà enregistrée : elle ne l'est pas deux fois après une coupure. */
+    private var recordedLink = ""
+
     /** Incrémenté à chaque changement de la partie pour rafraîchir l'affichage. */
     var version by mutableIntStateOf(0)
         private set
@@ -159,6 +179,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val canAct: Boolean
         get() {
             val g = game ?: return false
+            if (linked && (g.current != seat || !link.canPlay)) return false
             return !loading && !thinking && !coaching && feat == null && !handoff && !g.isOver && !g.currentPlayer.isAi
         }
 
@@ -197,6 +218,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun start(setup: MatchSetup) {
+        leaveLink()
         reset()
         loading = true
         mode = setup.mode
@@ -219,6 +241,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resume(saved: SavedEntity, onFailure: () -> Unit) {
+        leaveLink()
         reset()
         loading = true
         loadJob = viewModelScope.launch {
@@ -264,6 +287,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         version++
         if (g.isOver) {
             finish(g)
+            return
+        }
+        if (linked) {
+            // Chaque téléphone ne montre que son propre chevalet, sans passage d'appareil.
+            viewer = seat
+            handoff = false
+            placer.load(g.board, g.players[seat].rack)
+            placer.enabled = g.current == seat
+            remaining = turnSeconds
             return
         }
         val current = g.current
@@ -371,6 +403,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             message = RuleError.NO_TILES.message
             return
         }
+        if (linked && seat == LinkSeat.GUEST) {
+            // L'invité vérifie d'abord avec son dictionnaire, puis demande à l'hôte, qui joue et répond.
+            val local = g.check(placements, lex)
+            if (!local.ok) {
+                val invalid = local.words.filter { !it.valid }.joinToString(", ") { it.text(g.language) }
+                message = if (local.error == RuleError.INVALID_WORD) "Mot non reconnu : $invalid" else local.error.message
+                app.sounds.play(Sound.INVALID)
+            } else if (link.ask(LinkMessage.Play(g.history.size, placements))) {
+                message = ""
+                placer.enabled = false
+            } else {
+                message = "La connexion est coupée : le mot n'est pas parti."
+            }
+            return
+        }
         val before = g.board.copy()
         val rack = g.currentPlayer.rack.toList()
         val name = g.currentPlayer.name
@@ -390,6 +437,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val great = sevenLetters || check.score >= FEAT_SCORE
         app.sounds.play(if (great) Sound.SPECIAL else Sound.VALID)
         save()
+        if (linked) link.publish()
         val next: () -> Unit = {
             if (settings.coach && hintsAllowed && !g.isOver) propose(g, lex, before, rack, check) else beginTurn()
         }
@@ -461,6 +509,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val tiles = placer.items.filter { it.id in itemIds }.map { it.tile }
         val name = g.currentPlayer.name
         placer.recallAll()
+        if (linked && seat == LinkSeat.GUEST) {
+            askHost(LinkMessage.Exchange(g.history.size, tiles))
+            return
+        }
         if (!g.exchange(tiles)) {
             message = "Échange impossible : il faut au moins 7 lettres dans le sac."
             return
@@ -469,6 +521,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lastCells = emptySet()
         app.sounds.play(Sound.SHUFFLE)
         save()
+        if (linked) link.publish()
         beginTurn()
     }
 
@@ -477,10 +530,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!canAct) return
         val name = g.currentPlayer.name
         placer.recallAll()
+        if (linked && seat == LinkSeat.GUEST) {
+            askHost(LinkMessage.Pass(g.history.size))
+            return
+        }
         g.pass()
         lastEvent = "$name passe son tour."
         lastCells = emptySet()
         save()
+        if (linked) link.publish()
         beginTurn()
     }
 
@@ -488,8 +546,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val g = game ?: return
         if (!canAct) return
         placer.recallAll()
+        if (linked && seat == LinkSeat.GUEST) {
+            askHost(LinkMessage.Resign(g.history.size))
+            return
+        }
         lastEvent = "${g.currentPlayer.name} abandonne."
         g.resign()
+        if (linked) link.publish()
         beginTurn()
     }
 
@@ -544,9 +607,157 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    // ---- Partie à deux téléphones (Bluetooth) -------------------------------------------------------------
+
+    /**
+     * Ouvre (ou rouvre après une coupure) une partie à deux téléphones. [ready] est appelé quand le dictionnaire
+     * est chargé, donc quand ce téléphone sait juger un mot.
+     */
+    fun startLinked(g: Game, turnSeconds: Int, mine: Int, ready: () -> Unit) {
+        // Une partie finie et déjà enregistrée n'est pas rouverte après une coupure.
+        if (g.isOver && linked && game != null && recordedLink == linkKey(g)) {
+            ready()
+            return
+        }
+        reset()
+        mode = LINK_MODE
+        this.turnSeconds = turnSeconds
+        tournamentId = 0
+        matchId = -1
+        challengeId = ""
+        lastSetup = null
+        seat = mine
+        game = g
+        loading = true
+        loadJob = viewModelScope.launch {
+            lexicon = app.lexicons.get(g.language)
+            loading = false
+            beginTurn()
+            ready()
+        }
+    }
+
+    /** La partie telle que l'invité a le droit de la voir (jamais le sac ni le chevalet de l'hôte). */
+    fun viewForGuest(): String? = game?.let { SaveCodec.encodeFor(it, LinkSeat.GUEST) }
+
+    /** Hôte : l'invité demande un coup. L'arbitre le vérifie avec les règles et le dictionnaire de l'hôte, puis le joue. */
+    fun hostReceive(message: LinkMessage): LinkOutcome {
+        val g = game
+        val lex = lexicon
+        if (!linked || seat != LinkSeat.HOST || g == null || lex == null) return LinkOutcome.OutOfStep
+        val turns = g.history.size
+        val outcome = try {
+            LinkReferee.receive(g, lex, LinkSeat.GUEST, message)
+        } catch (e: RuntimeException) {
+            LinkOutcome.OutOfStep
+        }
+        if (outcome == LinkOutcome.Applied) {
+            val last = g.history.getOrNull(turns)
+            if (last != null) {
+                note(g, last, own = false)
+            } else if (g.isOver && g.resigned in g.players.indices) {
+                lastEvent = "${g.players[g.resigned].name} abandonne."
+            }
+            // Pendant la fête d'un beau coup de l'hôte, le tour suivant s'ouvre à la fermeture de la fête.
+            if (feat == null) beginTurn() else version++
+        }
+        return outcome
+    }
+
+    /** Invité : l'hôte a joué, ou répond à la demande de l'invité ([answer]). */
+    fun linkedView(fresh: Game, answer: Boolean) {
+        val old = game
+        game = fresh
+        if (loading) {
+            // Le tour s'ouvrira quand le dictionnaire sera prêt.
+            version++
+            return
+        }
+        val last = fresh.history.lastOrNull()
+        val grew = last != null && fresh.history.size > (old?.history?.size ?: 0)
+        if (grew && last != null) {
+            note(fresh, last, own = answer)
+        } else if (fresh.isOver && old?.isOver != true && fresh.endReason == EndReason.RESIGNED && fresh.resigned in fresh.players.indices) {
+            lastEvent = "${fresh.players[fresh.resigned].name} abandonne."
+        }
+        if (answer && grew && last != null && last.player == seat && last.type == TurnType.PLAY && isGreat(last) && settings.celebrate) {
+            celebrate(fresh, last)
+        } else if (feat != null) {
+            version++
+        } else {
+            beginTurn()
+        }
+    }
+
+    /** Invité : l'hôte n'a pas accepté la demande ; les lettres restent posées sur le plateau. */
+    fun linkedRefused(text: String) {
+        message = text
+        placer.enabled = game?.current == seat
+        app.sounds.play(Sound.INVALID)
+        version++
+    }
+
+    /** La liaison a changé sans qu'un tour soit joué : redessiner. */
+    fun linkedChanged() {
+        version++
+    }
+
+    private fun askHost(request: LinkMessage) {
+        if (link.ask(request)) placer.enabled = false else message = "La connexion est coupée : la demande n'est pas partie."
+    }
+
+    /** Quitte la partie Bluetooth pour de bon : l'autre téléphone est prévenu. */
+    fun leaveLink() {
+        link.quit()
+        if (seat >= 0) {
+            seat = -1
+            reset()
+        }
+    }
+
+    private fun isGreat(turn: TurnRecord): Boolean = turn.placements.size == RACK_SIZE || turn.score >= FEAT_SCORE
+
+    /** Annonce le tour qui vient d'être joué par l'autre (ou par moi, vu de l'invité). */
+    private fun note(g: Game, turn: TurnRecord, own: Boolean) {
+        val name = g.players[turn.player].name
+        when (turn.type) {
+            TurnType.PLAY -> {
+                lastCells = turn.placements.map { it.cell }.toSet()
+                lastEvent = "$name joue ${turn.words.joinToString(", ")} (+${turn.score})"
+                app.sounds.play(if (isGreat(turn)) Sound.SPECIAL else if (own) Sound.VALID else Sound.PLACE)
+            }
+            TurnType.EXCHANGE -> {
+                lastCells = emptySet()
+                lastEvent = "$name échange ${turn.exchanged} lettre(s)."
+                app.sounds.play(Sound.SHUFFLE)
+            }
+            TurnType.PASS -> {
+                lastCells = emptySet()
+                lastEvent = "$name passe son tour."
+            }
+        }
+    }
+
+    /** La fête d'un beau coup de l'invité, une fois que l'hôte a confirmé le mot. */
+    private fun celebrate(g: Game, turn: TurnRecord) {
+        freeze(g)
+        viewport.scale = 1f
+        viewport.offset = androidx.compose.ui.geometry.Offset.Zero
+        afterFeat = { beginTurn() }
+        feat = Feat(g.players[turn.player].name, turn.words.firstOrNull() ?: "", turn.score, turn.placements.size == RACK_SIZE)
+    }
+
+    private fun linkKey(g: Game): String =
+        "${g.language.code}:${g.history.size}:${g.players.joinToString(",") { "${it.name}=${it.score}" }}"
+
+    override fun onCleared() {
+        link.quit()
+    }
+
     private fun save() {
         val g = game ?: return
-        if (g.isOver) return
+        // Une partie à deux téléphones ne se reprend pas seule : elle n'est pas sauvegardée.
+        if (g.isOver || linked) return
         val context = JSONObject()
             .put("mode", mode)
             .put("turnSeconds", turnSeconds)
@@ -565,6 +776,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val finishedMode = mode
         val finishedSlot = slot
         val setup = lastSetup
+        if (linked) recordedLink = linkKey(g)
         app.scope.launch {
             val outcome = writes.withLock {
                 app.repository.dao.deleteSaved(finishedSlot)

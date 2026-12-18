@@ -23,6 +23,7 @@ import com.kbs.words.ui.game.GameScreen
 import com.kbs.words.ui.game.GameViewModel
 import com.kbs.words.ui.screens.AboutScreen
 import com.kbs.words.ui.screens.AnalysisScreen
+import com.kbs.words.ui.screens.BluetoothScreen
 import com.kbs.words.ui.screens.ChallengesScreen
 import com.kbs.words.ui.screens.DictionaryScreen
 import com.kbs.words.ui.screens.GeniusScreen
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
             Screen.Home -> HomeScreen(app, gameModel)
             is Screen.Setup -> SetupScreen(app, gameModel, screen.mode)
             Screen.Play -> GameScreen(app, gameModel)
+            Screen.Bluetooth -> BluetoothScreen(app, gameModel)
             Screen.Result -> ResultScreen(app, gameModel)
             is Screen.Analysis -> AnalysisScreen(app, screen.recordId)
             is Screen.Replay -> ReplayScreen(app, screen.recordId)

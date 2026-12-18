@@ -1,0 +1,199 @@
+package com.kbs.words.ui.screens
+
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import com.kbs.words.data.BluetoothPort
+import com.kbs.words.engine.Language
+import com.kbs.words.ui.AppViewModel
+import com.kbs.words.ui.Screen
+import com.kbs.words.ui.components.Chip
+import com.kbs.words.ui.components.FrameButton
+import com.kbs.words.ui.components.GoldButton
+import com.kbs.words.ui.components.Page
+import com.kbs.words.ui.components.Panel
+import com.kbs.words.ui.components.SectionTitle
+import com.kbs.words.ui.game.GameViewModel
+import com.kbs.words.ui.game.HostOptions
+import com.kbs.words.ui.game.LinkController
+import com.kbs.words.ui.game.LinkState
+import com.kbs.words.ui.theme.LocalPalette
+import kotlinx.coroutines.delay
+
+/** Ce que le téléphone permet en ce moment ; relu chaque seconde, car les réglages changent ailleurs. */
+private data class Radio(val available: Boolean, val allowed: Boolean, val enabled: Boolean)
+
+private fun read(port: BluetoothPort) = Radio(port.available, port.allowed, port.enabled)
+
+@Composable
+fun BluetoothScreen(app: AppViewModel, vm: GameViewModel) {
+    val link = vm.link
+    val port = link.port
+    var radio by remember { mutableStateOf(read(port)) }
+    var refused by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            radio = read(port)
+            delay(1_000)
+        }
+    }
+    // Une nouvelle partie vient de s'ouvrir : on passe au plateau.
+    val seen = remember { link.started }
+    LaunchedEffect(link.started) {
+        if (link.started != seen) app.replace(Screen.Play)
+    }
+    // En quittant l'écran sans partie, on cesse d'attendre.
+    DisposableEffect(Unit) {
+        onDispose { if (!link.inGame) link.quit() }
+    }
+    BackHandler {
+        link.quit()
+        app.back()
+    }
+
+    Page("Jouer par Bluetooth", { link.quit(); app.back() }) {
+        val p = LocalPalette.current
+        val context = LocalContext.current
+        val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            refused = !granted
+            radio = read(port)
+        }
+        val askEnable = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            radio = read(port)
+        }
+        fun open(intent: Intent) {
+            try {
+                context.startActivity(intent)
+            } catch (e: RuntimeException) {
+                // Ce téléphone n'a pas cet écran de réglages : rien à ouvrir.
+            }
+        }
+
+        when {
+            !radio.available -> Panel { Text("Ce téléphone n'a pas le Bluetooth.") }
+            !radio.allowed -> Panel {
+                Text("Pour relier deux téléphones, autorisez le Bluetooth (« Appareils à proximité »). Le jeu ne cherche pas votre position.")
+                GoldButton("Autoriser le Bluetooth", { port.permission?.let { askPermission.launch(it) } }, Modifier.fillMaxWidth())
+                if (refused) {
+                    Text("Autorisation refusée. Vous pouvez l'accorder dans les réglages de l'application.", color = p.bright)
+                    FrameButton(
+                        "Réglages de l'application",
+                        { open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))) },
+                        Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            !radio.enabled -> Panel {
+                Text("Le Bluetooth est éteint.")
+                GoldButton(
+                    "Activer le Bluetooth",
+                    {
+                        try {
+                            askEnable.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                        } catch (e: RuntimeException) {
+                            open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                        }
+                    },
+                    Modifier.fillMaxWidth(),
+                )
+            }
+            link.state == LinkState.IDLE || link.state == LinkState.LOST -> Lobby(app, link) {
+                open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+            }
+            else -> Waiting(link) { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+        }
+    }
+}
+
+@Composable
+private fun Waiting(link: LinkController, settings: () -> Unit) {
+    val p = LocalPalette.current
+    Panel {
+        when (link.state) {
+            LinkState.WAITING -> {
+                Text("En attente de votre adversaire…", style = MaterialTheme.typography.titleLarge, color = p.champagne)
+                val name = link.port.myName.ifEmpty { "ce téléphone" }
+                Text("Sur l'autre téléphone : Jouer par Bluetooth → Rejoindre, puis touchez « $name ».")
+                Text("Les deux téléphones doivent d'abord être associés.", color = p.muted)
+                FrameButton("Réglages Bluetooth", settings, Modifier.fillMaxWidth())
+            }
+            LinkState.CONNECTING -> Text("Connexion à « ${link.peerName} »…", style = MaterialTheme.typography.titleLarge, color = p.champagne)
+            else -> Text("Connecté. La partie arrive…", style = MaterialTheme.typography.titleLarge, color = p.champagne)
+        }
+        FrameButton("Annuler", { link.cancel() }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit) {
+    val p = LocalPalette.current
+    val profile = app.profile ?: return
+    var join by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf(profile.name) }
+    var language by rememberSaveable { mutableStateOf(app.settings.language) }
+    var seconds by rememberSaveable { mutableStateOf(app.settings.turnSeconds) }
+    val shownName = name.trim().ifEmpty { profile.name }
+
+    if (link.error.isNotEmpty()) Panel { Text(link.error, color = p.bright) }
+
+    Panel {
+        Text("La première fois, associez les deux téléphones dans les réglages Bluetooth.")
+        FrameButton("Ouvrir les réglages Bluetooth", settings, Modifier.fillMaxWidth())
+    }
+    Text("Ensuite, l'un crée la partie et l'autre la rejoint. Chacun ne voit que ses propres lettres.", color = p.muted)
+    ChipRow {
+        Chip("Créer une partie", !join, { join = false })
+        Chip("Rejoindre", join, { join = true })
+    }
+    OutlinedTextField(
+        name, { name = it.take(20) }, label = { Text("Votre nom") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth(),
+    )
+
+    if (join) {
+        SectionTitle("Téléphones associés")
+        val peers = link.port.paired()
+        if (peers.isEmpty()) Text("Aucun appareil associé pour l'instant.", color = p.muted)
+        for (peer in peers) {
+            Panel(onClick = { link.join(shownName, profile.id, peer) }) {
+                Text(peer.name, style = MaterialTheme.typography.titleMedium, color = p.champagne)
+                Text(if (peer.phone) "Téléphone · touchez pour rejoindre" else "Autre appareil", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    } else {
+        GoldButton(
+            "Créer la partie",
+            {
+                app.update { it.copy(language = language, turnSeconds = seconds) }
+                link.host(shownName, profile.id, HostOptions(Language.of(language), seconds))
+            },
+            Modifier.fillMaxWidth(),
+        )
+        SectionTitle("Langue du jeu")
+        LanguageChips(Language.of(language)) { language = it.code }
+        SectionTitle("Temps par tour")
+        ChipRow {
+            for ((value, label) in TURN_CHOICES) Chip(label, seconds == value, { seconds = value })
+        }
+    }
+}

@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
 
 private data class PlayerRow(val name: String, val score: Int, val current: Boolean, val tiles: Int)
 
-private enum class Dialog { NONE, EXCHANGE, PASS, RESIGN, HINT, MORE, BAG }
+private enum class Dialog { NONE, EXCHANGE, PASS, RESIGN, HINT, MORE, BAG, LEAVE }
 
 @Composable
 fun GameScreen(app: AppViewModel, vm: GameViewModel) {
@@ -125,6 +125,11 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
     val bagSize = remember(game, version) { game.bag.size }
     val placer = vm.placer
     val preview = vm.preview()
+    // Partie Bluetooth : le retour ne quitte jamais sans confirmation, l'autre téléphone attend.
+    BackHandler(enabled = vm.linked) { dialog = Dialog.LEAVE }
+    fun leave() {
+        if (vm.linked) dialog = Dialog.LEAVE else app.home()
+    }
     // La proposition du Génie se montre sur le plateau tel qu'il était avant le mot du joueur.
     val coach = vm.coach
     val proposal = coach?.takeIf { it.word != null }
@@ -205,6 +210,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             coach != null -> "Bravo ! ${coach.playedScore} points : c'était le meilleur coup possible."
             vm.coaching -> "Le Génie compare votre mot…"
             vm.message.isNotEmpty() -> vm.message
+            vm.linked && vm.link.awaiting -> "Envoi à ${vm.link.peerName}…"
+            vm.linked && !game.isOver && game.current != vm.seat -> "${game.currentPlayer.name} réfléchit…"
             vm.thinking -> "${game.currentPlayer.name} réfléchit…"
             placer.selected != null -> "Touchez une case, ou une autre lettre pour échanger."
             preview != null && preview.words.isNotEmpty() -> {
@@ -310,11 +317,12 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         when {
             feat != null -> celebration()
             vm.coaching -> advice()
+            vm.linked && !game.isOver && vm.link.state != LinkState.CONNECTED -> LinkBreak(vm) { dialog = Dialog.LEAVE }
             else -> controls()
         }
     }
 
-    val timer = if (vm.timed) String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60) else ""
+    val timer = if (vm.timed && (!vm.linked || vm.canAct)) String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60) else ""
 
     Box(Modifier.fillMaxSize().background(palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -324,7 +332,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                     Box(Modifier.fillMaxHeight().weight(1f), contentAlignment = Alignment.Center) { boardView(Modifier) }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
-                        Header(if (timer.isEmpty()) "Sac : $bagSize" else "Sac : $bagSize · $timer", { app.home() })
+                        Header(if (timer.isEmpty()) "Sac : $bagSize" else "Sac : $bagSize · $timer", { leave() })
                         scores()
                         status()
                         bottom()
@@ -332,7 +340,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                 }
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 6.dp)) {
-                    Header(if (timer.isEmpty()) "Sac : $bagSize lettres" else "Sac : $bagSize · $timer", { app.home() }) {
+                    Header(if (timer.isEmpty()) "Sac : $bagSize lettres" else "Sac : $bagSize · $timer", { leave() }) {
                         Monogram(36.dp)
                     }
                     scores()
@@ -382,6 +390,15 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         Dialog.RESIGN -> Confirm("Abandonner la partie ?", "La partie sera terminée et comptée comme perdue.", "Abandonner", { dialog = Dialog.NONE }) {
             vm.resign()
         }
+        Dialog.LEAVE -> Confirm(
+            "Quitter la partie ?",
+            "${vm.link.peerName.ifEmpty { "Votre adversaire" }} sera prévenu. Une partie Bluetooth ne peut pas être reprise plus tard.",
+            "Quitter",
+            { dialog = Dialog.NONE },
+        ) {
+            vm.leaveLink()
+            app.home()
+        }
         Dialog.HINT -> AlertDialog(
             onDismissRequest = { dialog = Dialog.NONE },
             title = { Text("Génie KBS") },
@@ -410,7 +427,11 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                     }
                     FrameButton("Plateau et lettres", { dialog = Dialog.NONE; app.go(Screen.Looks) }, wide)
                     FrameButton("Règles", { dialog = Dialog.NONE; app.go(Screen.Rules) }, wide)
-                    FrameButton("Quitter (partie sauvegardée)", { dialog = Dialog.NONE; app.home() }, wide)
+                    if (vm.linked) {
+                        FrameButton("Quitter la partie", { dialog = Dialog.LEAVE }, wide)
+                    } else {
+                        FrameButton("Quitter (partie sauvegardée)", { dialog = Dialog.NONE; app.home() }, wide)
+                    }
                     FrameButton("Abandonner", { dialog = Dialog.RESIGN }, wide, vm.canAct)
                 }
             },
@@ -510,4 +531,35 @@ private fun ExchangeDialog(
         },
         dismissButton = { TextButton(onClick = dismiss) { Text("Annuler") } },
     )
+}
+
+/** Bluetooth : la partie attend que la liaison revienne, ou que l'autre revienne. */
+@Composable
+private fun LinkBreak(vm: GameViewModel, quit: () -> Unit) {
+    val p = LocalPalette.current
+    val link = vm.link
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        val name = link.peerName.ifEmpty { "l'autre joueur" }
+        val title = when {
+            link.peerLeft -> "$name a quitté la partie."
+            link.state == LinkState.WAITING -> "En attente de $name…"
+            link.state == LinkState.CONNECTING -> "Reconnexion…"
+            else -> "Connexion perdue"
+        }
+        Text(title, style = MaterialTheme.typography.titleLarge, color = p.champagne, textAlign = TextAlign.Center)
+        if (!link.peerLeft) {
+            if (link.error.isNotEmpty()) Text(link.error, color = p.bright, textAlign = TextAlign.Center)
+            if (link.state == LinkState.LOST) {
+                Text("Touchez « Reconnecter » sur les deux téléphones : la partie reprend là où elle en était.", color = p.muted, textAlign = TextAlign.Center)
+                GoldButton("Reconnecter", { link.reconnect() }, Modifier.fillMaxWidth())
+            } else {
+                FrameButton("Annuler", { link.cancel() }, Modifier.fillMaxWidth())
+            }
+        }
+        FrameButton("Quitter la partie", quit, Modifier.fillMaxWidth())
+    }
 }

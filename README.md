@@ -10,11 +10,12 @@ Jeu de lettres Android hors connexion. Une création originale de **K.B.SYLVESTR
 - 9 décors de plateau (dont « Couleurs de l'application ») et 6 modèles de lettres au choix.
 - Chevalet : glisser une lettre le long de la rangée pour la ranger, ou toucher deux lettres pour les échanger.
 - Solo contre 10 niveaux d'IA, duel et parties de 2 à 4 sur le même appareil, championnat (élimination ou groupes).
+- Partie à deux sur deux téléphones par Bluetooth : l'hôte garde le sac et vérifie chaque coup, chacun ne voit que son chevalet.
 - Entraînement, défis quotidiens, dictionnaire, Génie KBS, Mémoire des mots, profils, Panthéon KBS.
 - Français, anglais et espagnol pour le jeu ; interface en français.
 - Français : environ 1,38 million de formes (Grammalecte et Wiktionnaire), avec définitions ; liste proche mais distincte de l'Officiel du Scrabble.
 - « Mes mots » : depuis le dictionnaire, le joueur ajoute un mot absent ; il est accepté au jeu, jamais proposé par l'ordinateur.
-- Aucune permission Android, aucun compte, aucun serveur.
+- Seule permission Android : le Bluetooth (« Appareils à proximité » sous Android 12 et plus), pour jouer à deux téléphones. Ni Internet, ni localisation, ni compte, ni serveur.
 
 ## Organisation
 
@@ -33,7 +34,7 @@ Voir [la compilation](docs/COMPILATION.md), [l'installation](docs/INSTALLATION.m
 
 ## Ce qui n'est pas inclus
 
-- Jeu en réseau (Bluetooth, Wi-Fi ou Internet).
+- Jeu en réseau par Wi-Fi ou Internet (seul le Bluetooth, à deux téléphones déjà associés, est inclus).
 - Interface en anglais et en espagnol.
 - Définitions en français : les sources embarquées fournissent des synonymes, pas de définitions.
 - Listes officielles de compétition (ODS, etc.) : les dictionnaires sont des ressources libres.

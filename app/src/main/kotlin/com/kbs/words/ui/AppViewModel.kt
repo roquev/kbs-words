@@ -21,6 +21,7 @@ sealed interface Screen {
     data object Home : Screen
     data class Setup(val mode: String) : Screen
     data object Play : Screen
+    data object Bluetooth : Screen
     data object Result : Screen
     data class Analysis(val recordId: Long) : Screen
     data class Replay(val recordId: Long) : Screen

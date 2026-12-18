@@ -50,7 +50,9 @@ Captures relues à l'œil (Android 11) : dictionnaire avec « chat », « ewe »
 ### Construction Android (exécutée sur GitHub)
 
 - APK et AAB construits. Contrôle `NewApi` réussi (aucun appel absent d'Android 7).
-- Signature vérifiée (clé d'essai). Aucune permission demandée à l'utilisateur, pas d'accès Internet.
+- Signature vérifiée (clé d'essai). Pas d'accès Internet. Depuis la version 1.6.0, l'application déclare
+  la permission Bluetooth (« Appareils à proximité » à demander sous Android 12 et plus) pour la partie
+  à deux téléphones ; les mesures ci-dessous qui précèdent cette version ont été faites sans elle.
 
 ### Émulateurs, réseau coupé (`tools/smoke_test.py`)
 
@@ -83,3 +85,14 @@ plus de mémoire et de processeurs, le parcours est allé au bout cette fois.
 - Relecture visuelle de toutes les captures : les essais vérifient les textes et le comportement, pas
   l'apparence.
 - Temps de réflexion de l'IA sur téléphone (sur ordinateur, le niveau 10 peut atteindre environ 4 s).
+
+### Partie à deux par Bluetooth (version 1.6.0)
+
+Résultats réels à ce jour (le journal est complété au fur et à mesure des essais) :
+
+- Moteur : 53 tests réussis sur ordinateur, dont 12 pour la liaison (messages, arbitrage par l'hôte,
+  information cachée, trois parties complètes simulées sans aucun écart entre l'hôte et l'invité).
+- Application Android (écrans, Bluetooth) : pas encore compilée ni essayée au moment de cette écriture.
+- Deux émulateurs reliés (`tools/duo_test.py`, déclenché à la main) : pas encore exécuté au moment de
+  cette écriture.
+- Essai sur deux vrais téléphones : non exécuté.

@@ -122,7 +122,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
         if (mode == "DUEL" || mode == "MULTI") {
             if (mode == "MULTI") {
                 Panel {
-                    Text("De 2 à 4 joueurs sur le même appareil, à tour de rôle. Le jeu en Bluetooth ou en Wi-Fi n'est pas inclus dans cette version.")
+                    Text("De 2 à 4 joueurs sur le même appareil, à tour de rôle. Pour jouer à deux sur deux téléphones, choisissez « Jouer par Bluetooth » à l'accueil (le Wi-Fi n'est pas inclus).")
                 }
                 SectionTitle("Nombre de joueurs")
                 ChipRow {
