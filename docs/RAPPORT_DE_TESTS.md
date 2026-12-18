@@ -88,11 +88,28 @@ plus de mémoire et de processeurs, le parcours est allé au bout cette fois.
 
 ### Partie à deux par Bluetooth (version 1.6.0)
 
-Résultats réels à ce jour (le journal est complété au fur et à mesure des essais) :
+Résultats réels, obtenus sur GitHub avec l'APK livré (construction n° 50246969612) :
 
 - Moteur : 53 tests réussis sur ordinateur, dont 12 pour la liaison (messages, arbitrage par l'hôte,
   information cachée, trois parties complètes simulées sans aucun écart entre l'hôte et l'invité).
-- Application Android (écrans, Bluetooth) : pas encore compilée ni essayée au moment de cette écriture.
-- Deux émulateurs reliés (`tools/duo_test.py`, déclenché à la main) : pas encore exécuté au moment de
-  cette écriture.
+- Construction : l'application compile, le contrôle `NewApi` est réussi.
+- Parcours sur un téléphone virtuel (`tools/smoke_test.py`, écran Bluetooth ouvert sans l'autre appareil
+  compris) : Android 7, 9 et 11, 0 problème. Android 15 : le téléphone virtuel s'est arrêté de répondre à
+  l'étape du dictionnaire (défaut déjà observé avant le Bluetooth) ; les étapes précédentes (partie,
+  conseil, beau coup, partage) sont passées.
+- Deux téléphones virtuels Android 14 reliés par Bluetooth (`tools/duo_test.py`, lancé à la main) :
+  association, création et jonction de la partie, mots posés à la main à tour de rôle, passe, échange,
+  abandon, écran de résultat des deux côtés, revanche, nouveau mot, départ de l'adversaire. Après chaque
+  tour, scores, sac et plateau sont identiques sur les deux écrans (plateau comparé pixel par pixel).
+  Parcours sans coupure : réussi 2 fois sur 2 avec l'APK livré (0 problème).
+- Coupure puis retour (appli de l'invité arrêtée brutalement puis relancée, l'invité rejoint la partie de
+  l'hôte) : réussi 2 fois sur 3 avec l'APK livré, scores, sac et plateau retrouvés à l'identique et partie
+  poursuivie ; lors du 3e essai, la reconnexion a réussi aussi, puis un des deux téléphones virtuels s'est
+  arrêté plus tard, à l'étape de l'abandon.
+- Limite de l'essai : les téléphones virtuels s'arrêtent parfois d'eux-mêmes pendant les échanges
+  Bluetooth (observé aussi sans coupure), et dans les 5 essais où la radio Bluetooth d'un téléphone virtuel
+  a été éteinte, l'émulateur s'est arrêté. La reconnexion après extinction du Bluetooth n'a donc pas pu
+  être vérifiée ; seule la reconnexion après arrêt de l'application l'a été.
+- Le droit Bluetooth a été accordé par commande pendant l'essai : la demande d'autorisation affichée à
+  l'utilisateur sous Android 12 et plus n'a pas été exécutée.
 - Essai sur deux vrais téléphones : non exécuté.
