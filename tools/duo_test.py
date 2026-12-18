@@ -683,6 +683,13 @@ def main():
     global APK, OUT
     APK, OUT = sys.argv[1], sys.argv[2]
     os.makedirs(OUT, exist_ok=True)
+    # Journal système de chaque téléphone enregistré au fil de l'eau : il garde les dernières lignes même si le
+    # téléphone virtuel s'arrête brusquement.
+    followers = []
+    for serial in (HOST, GUEST):
+        sink = open(os.path.join(OUT, f"logcat_{NAME[serial]}.txt"), "wb")
+        followers.append((subprocess.Popen(["adb", "-s", serial, "logcat", "-b", "all", "-v", "time"], stdout=sink,
+                                           stderr=subprocess.STDOUT), sink))
     try:
         if pair():
             for serial in (HOST, GUEST):
@@ -692,6 +699,9 @@ def main():
         import traceback
         traceback.print_exc()
         failures.append(f"essai interrompu : {error!r}")
+    for follower, sink in followers:
+        follower.kill()
+        sink.close()
     for serial in (HOST, GUEST):
         log = adb(serial, "logcat", "-d", "AndroidRuntime:E", "*:S")
         if "FATAL EXCEPTION" in log and PKG in log:

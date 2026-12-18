@@ -101,7 +101,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cd captures 2>/dev/null || exit 0
-          git init -q -b apercus-duo-words
+          git init -q -b apercus-duo-${{ inputs.cut }}
           git add -A
           git -c user.name="apercus" -c user.email="noreply@github.com" commit -qm "Essai Bluetooth ${{ github.run_number }}" || exit 0
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apercus-duo-words
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" apercus-duo-${{ inputs.cut }}
