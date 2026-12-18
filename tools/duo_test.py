@@ -617,6 +617,8 @@ def scenario():
     print("--- Coupure et reconnexion")
     before = same_state("avant coupure")
     adb(GUEST, "shell", "svc", "bluetooth", "disable")
+    time.sleep(3)
+    print("appareils après la coupure :", subprocess.run(["adb", "devices"], capture_output=True, text=True).stdout.replace("\n", " | "))
     expect(HOST, "Connexion perdue", "coupure vue par l'hôte", 40, scrolls=False)
     expect(GUEST, "Connexion perdue", "coupure vue par l'invité", 40, scrolls=False)
     shot(HOST, "coupure")

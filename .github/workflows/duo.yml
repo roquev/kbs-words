@@ -69,6 +69,16 @@ jobs:
           sleep 30
           python3 -u tools/duo_test.py dist/KBS_WORDS_EMPIRE_DES_MOTS.apk captures
 
+      - name: Journaux des émulateurs
+        if: always()
+        run: |
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          adb devices || true
+          free -m || true
+          pgrep -a qemu || echo "aucun émulateur ne tourne encore"
+          sudo dmesg 2>/dev/null | grep -i "out of memory\|killed process\|segfault" | tail -n 10 || true
+          for f in emulateur-a.log emulateur-b.log; do echo "=== $f"; tail -n 40 "$f" || true; done
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
