@@ -548,9 +548,21 @@ def launch(serial):
     return wait_text(serial, "Jouer par Bluetooth", 60)
 
 
+def host_name():
+    return adb(HOST, "shell", "settings", "get", "secure", "bluetooth_name").strip()
+
+
+def rejoin():
+    """L'invité (relancé) retrouve la partie de l'hôte par l'écran Bluetooth."""
+    top(GUEST)
+    tap(GUEST, "Jouer par Bluetooth")
+    tap(GUEST, "Rejoindre")
+    return tap(GUEST, host_name())
+
+
 def open_game():
     """L'hôte crée la partie, l'invité la rejoint : les deux arrivent sur le plateau."""
-    name = adb(HOST, "shell", "settings", "get", "secure", "bluetooth_name").strip()
+    name = host_name()
     top(HOST)
     tap(HOST, "Jouer par Bluetooth")
     tap(HOST, "Créer la partie")
@@ -614,8 +626,33 @@ def scenario():
             failures.append(f"{NAME[serial]} n'a posé aucun mot pendant l'essai")
     print(f"mots posés : hôte {stats['words'][HOST]}, invité {stats['words'][GUEST]}")
 
-    cut = os.environ.get("DUO_CUT", "host")  # qui éteint son Bluetooth : host, guest, ou none pour sauter l'essai
-    if cut != "none":
+    # DUO_CUT : « kill » ferme brutalement l'appli de l'invité puis la rouvre (téléphone éteint, appli tuée) ;
+    # « host » ou « guest » éteint la radio Bluetooth d'un téléphone (l'émulateur s'arrête alors des deux côtés,
+    # voir docs/RAPPORT_DE_TESTS.md) ; « none » saute l'essai.
+    cut = os.environ.get("DUO_CUT", "kill")
+    if cut == "kill":
+        print("--- Coupure par arrêt brutal de l'appli de l'invité, puis retour")
+        before = same_state("avant coupure")
+        adb(GUEST, "shell", "am", "force-stop", PKG)
+        expect(HOST, "Connexion perdue", "coupure vue par l'hôte", 40, scrolls=False)
+        shot(HOST, "coupure")
+        tap(HOST, "Reconnecter", scrolls=0)
+        expect(HOST, "En attente de", "l'hôte attend le retour de l'invité", 20, scrolls=False)
+        adb(GUEST, "shell", "am", "start", "-n", f"{PKG}/.MainActivity")
+        if not wait_text(GUEST, "Jouer par Bluetooth", 60):
+            failures.append("l'invité relancé n'affiche pas l'accueil")
+        elif rejoin():
+            expect(GUEST, "Sac :", "l'invité retrouve la partie", 60, scrolls=False)
+            expect(HOST, "Sac :", "l'hôte reprend la partie", 40, scrolls=False)
+            after = same_state("après reconnexion", 45)
+            if before and after and before != after:
+                failures.append(f"reconnexion : les scores ont changé ({before} -> {after})")
+            shot(GUEST, "reconnecte")
+            shot(HOST, "reconnecte")
+            if not stats["words"][HOST] or not stats["words"][GUEST]:
+                print("(un joueur n'avait encore posé aucun mot)")
+            one_turn("apres_reconnexion", "word")
+    elif cut != "none":
         print(f"--- Coupure et reconnexion (Bluetooth éteint sur {cut})")
         cutter = HOST if cut == "host" else GUEST
         before = same_state("avant coupure")
@@ -628,8 +665,6 @@ def scenario():
         other = GUEST if cutter == HOST else HOST
         expect(other, "Connexion perdue", f"coupure vue par {NAME[other]}", 40, scrolls=False)
         expect(cutter, "Connexion perdue", f"coupure vue par {NAME[cutter]}", 40, scrolls=False)
-        shot(HOST, "coupure")
-        shot(GUEST, "coupure")
         bluetooth_on(cutter)
         tap(HOST, "Reconnecter", scrolls=0)
         time.sleep(2)
@@ -638,8 +673,6 @@ def scenario():
         after = same_state("après reconnexion", 45)
         if before and after and before != after:
             failures.append(f"reconnexion : les scores ont changé ({before} -> {after})")
-        shot(GUEST, "reconnecte")
-        shot(HOST, "reconnecte")
         one_turn("apres_reconnexion", "word")
     else:
         print("--- Coupure sautée (DUO_CUT=none)")

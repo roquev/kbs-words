@@ -9,9 +9,9 @@ on:
         description: Numéro de la construction dont l'APK est essayé
         required: true
       cut:
-        description: Qui éteint son Bluetooth pour l'essai de coupure (host, guest ou none pour sauter)
+        description: Coupure essayée (kill = appli de l'invité tuée puis relancée, none = sans coupure, host ou guest = radio éteinte)
         required: false
-        default: host
+        default: kill
 
 permissions:
   contents: write
