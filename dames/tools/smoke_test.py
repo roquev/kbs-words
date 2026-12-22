@@ -575,14 +575,13 @@ def spectate():
         return
     if not tap("Commencer", scrolls=8):
         return
-    time.sleep(2)
-    tap("Rapide", scrolls=4, required=False)
-    time.sleep(14)
+    # Allure « Normale » (par défaut) : la partie dure assez longtemps pour essayer la pause.
+    time.sleep(16)
     count = moves_count()
-    if count is not None and count >= 6:
+    if count is not None and count >= 4:
         print(f"OK : les deux Grands Maîtres ont joué {count} coups seuls")
     else:
-        failures.append(f"Grands Maîtres : seulement {count} coups après 14 s")
+        failures.append(f"Grands Maîtres : seulement {count} coups après 16 s")
     shot("grands_maitres")
     top()
     if tap("Pause", scrolls=4):
