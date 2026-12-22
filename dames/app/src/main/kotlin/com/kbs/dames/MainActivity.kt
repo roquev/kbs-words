@@ -63,7 +63,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = appModel.stack.size > 1) { appModel.back() }
                 val screen = appModel.screen
                 val background = if (screen == Screen.Splash) Color(0xFF050505) else paletteFor(settings).background
-                val look = Appearance(settings.board, settings.pieces, settings.highContrast)
+                val look = Appearance(settings.board, settings.pieces, settings.highContrast, settings.pieceColors)
                 CompositionLocalProvider(LocalAppearance provides look) {
                     Box(Modifier.fillMaxSize().background(background)) {
                         if (appModel.ready) Content(screen)

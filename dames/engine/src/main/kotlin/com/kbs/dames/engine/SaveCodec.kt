@@ -36,7 +36,15 @@ object SaveCodec {
 
     fun encode(game: Game): String {
         val out = StringBuilder("$HEADER\nV\t${game.variant.name}\nS\t${game.start.toFen()}")
-        for (m in game.moves) out.append("\nM\t").append(encodeMove(m))
+        // Chaque main passée est écrite (P) à sa place parmi les coups.
+        var next = 0
+        for (i in 0..game.moves.size) {
+            while (next < game.passes.size && game.passes[next] == i) {
+                out.append("\nP")
+                next++
+            }
+            if (i < game.moves.size) out.append("\nM\t").append(encodeMove(game.moves[i]))
+        }
         val r = game.result
         // Seules les fins qui ne découlent pas des coups sont enregistrées.
         if (r != null && (r.reason == Reason.RESIGN || r.reason == Reason.TIME || r.reason == Reason.AGREEMENT)) {
@@ -60,6 +68,7 @@ object SaveCodec {
                         val move = decodeMove(f[1], game.legalMoves(allPaths = true))
                         ok = ok && move != null && game.play(move)
                     }
+                    "P" -> ok = ok && game.pass()
                     "R" -> when (Reason.valueOf(f[1])) {
                         Reason.RESIGN -> game.resign(Side.valueOf(f[2]).other)
                         Reason.TIME -> game.timeout(Side.valueOf(f[2]).other)

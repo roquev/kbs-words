@@ -370,6 +370,10 @@ class LinkController(private val vm: GameViewModel, val port: BluetoothPort, pri
                 drawOffered = false
                 vm.remoteMove(outcome.move, outcome.goldMs, outcome.blackMs)
             }
+            LinkMatch.Outcome.Passed -> {
+                drawOffered = false
+                vm.remotePass()
+            }
             LinkMatch.Outcome.Ended -> {
                 drawOffered = false
                 vm.linkedChanged()
@@ -392,6 +396,14 @@ class LinkController(private val vm: GameViewModel, val port: BluetoothPort, pri
 
     fun flagFell() {
         send(match?.flagFell())
+    }
+
+    /** Pendule par coup : le temps de ce téléphone est écoulé. Vrai si la main est passée à l'autre. */
+    fun passTurn(): Boolean {
+        val message = match?.passTurn() ?: return false
+        drawOffered = false
+        send(message)
+        return true
     }
 
     /** Vrai si la proposition est partie. */

@@ -395,12 +395,55 @@ RADIUS = 104  # rayon du disque dans l'image ; Board.kt utilise la même valeur
 SS = 4
 CX, CY, DEPTH = 128, 122, 17
 
-MATERIALS = {
-    "or": dict(albedo=rgb(226, 178, 62), ambient=0.34, diffuse=0.56, env=0.62, spec=rgb(255, 244, 202), power=34,
-               spec_gain=0.85, side=rgb(148, 106, 28), inlay=rgb(122, 86, 20)),
-    "noir": dict(albedo=rgb(30, 29, 33), ambient=0.55, diffuse=0.85, env=0.75, spec=rgb(226, 228, 240), power=58,
-                 spec_gain=0.80, side=rgb(16, 15, 18), inlay=rgb(222, 180, 78)),
-}
+def light(albedo, side, inlay, spec, stone, ambient=0.34, diffuse=0.56, env=0.62, power=34, spec_gain=0.85):
+    """Pion clair : métal poli, ivoire. Le motif est incrusté en plus foncé."""
+    return dict(albedo=rgb(*albedo), ambient=ambient, diffuse=diffuse, env=env, spec=rgb(*spec), power=power,
+                spec_gain=spec_gain, side=rgb(*side), inlay=rgb(*inlay), stone=rgb(*stone))
+
+
+def dark(albedo, spec, accent, accent_spec, foot, stone, side=None, ambient=0.55, diffuse=0.85, env=0.75, power=58,
+         spec_gain=0.80):
+    """Pion foncé : laque ou pierre. Le motif et le liseré sont incrustés d'un métal clair [accent]."""
+    shade_side = side or tuple(int(c * 0.55) for c in albedo)
+    return dict(albedo=rgb(*albedo), ambient=ambient, diffuse=diffuse, env=env, spec=rgb(*spec), power=power,
+                spec_gain=spec_gain, side=rgb(*shade_side), accent=rgb(*accent), accent_spec=rgb(*accent_spec),
+                foot=rgb(*foot), stone=rgb(*stone))
+
+
+GOLD_MAN = light((226, 178, 62), (148, 106, 28), (122, 86, 20), (255, 244, 202), (236, 118, 14))
+IVORY_MAN = light((238, 228, 202), (176, 158, 122), (150, 126, 84), (255, 252, 240), (190, 40, 50),
+                  ambient=0.46, diffuse=0.50, env=0.34, power=40, spec_gain=0.55)
+SILVER_MAN = light((196, 204, 216), (112, 120, 134), (92, 102, 122), (255, 255, 255), (214, 60, 90),
+                   ambient=0.34, diffuse=0.55, env=0.70, power=46, spec_gain=0.95)
+
+BLACK_MAN = dark((30, 29, 33), (226, 228, 240), (226, 178, 62), (255, 244, 202), (196, 156, 66), (34, 40, 70),
+                 side=(16, 15, 18))
+EBONY_MAN = dark((30, 29, 33), (226, 228, 240), (200, 208, 222), (255, 255, 255), (150, 158, 172), (40, 60, 120),
+                 side=(16, 15, 18))
+SAPPHIRE_MAN = dark((26, 54, 136), (214, 226, 255), (206, 214, 228), (255, 255, 255), (150, 160, 180), (220, 230, 255))
+RUBY_MAN = dark((136, 18, 38), (255, 214, 214), (226, 178, 62), (255, 244, 202), (196, 156, 66), (236, 150, 30))
+EMERALD_MAN = dark((12, 96, 64), (210, 255, 235), (226, 178, 62), (255, 244, 202), (196, 156, 66), (244, 224, 130))
+AMETHYST_MAN = dark((92, 38, 142), (238, 222, 255), (206, 214, 228), (255, 255, 255), (150, 160, 180), (240, 150, 205))
+
+# Coloris : (identifiant, nom, description, pions du premier camp, pions du second camp).
+# Le premier camp s'appelle « or » dans tout le code, le second « noir », quelle que soit sa couleur.
+COLORWAYS = [
+    ("OR_NOIR", "Or & Noir", "La signature KBS.", GOLD_MAN, BLACK_MAN),
+    ("IVOIRE_EBENE", "Ivoire & Ébène", "Le duo classique, en blanc cassé et noir.", IVORY_MAN, EBONY_MAN),
+    ("ARGENT_SAPHIR", "Argent & Saphir", "Métal argenté contre bleu royal.", SILVER_MAN, SAPPHIRE_MAN),
+    ("IVOIRE_RUBIS", "Ivoire & Rubis", "Blanc cassé contre rouge profond.", IVORY_MAN, RUBY_MAN),
+    ("OR_EMERAUDE", "Or & Émeraude", "Or poli contre vert de jade foncé.", GOLD_MAN, EMERALD_MAN),
+    ("ARGENT_AMETHYSTE", "Argent & Améthyste", "Argent contre violet impérial.", SILVER_MAN, AMETHYST_MAN),
+]
+MATERIALS = {"or": COLORWAYS[0][3], "noir": COLORWAYS[0][4]}
+
+
+def use_colorway(identifier):
+    for name, _, _, first, second in COLORWAYS:
+        if name == identifier:
+            MATERIALS["or"], MATERIALS["noir"] = first, second
+            return
+    raise KeyError(identifier)
 
 
 def ring(r, at, width):
@@ -541,8 +584,8 @@ def shade(style, side, king, cx, cy, size):
     img = lit(solid(size, size, m["albedo"]), m["spec"], m["spec_gain"])
     if side == "noir":
         img += (np.clip(env - 0.35, 0, 1) * 46)[..., None] * rgb(0.85, 0.88, 1.0)
-        gold_lit = MATERIALS["or"]["albedo"] * (0.45 + 0.6 * diffuse + 0.55 * (env - 0.35))[..., None]
-        gold_lit = gold_lit + MATERIALS["or"]["spec"] * (spec * 0.8)[..., None]
+        gold_lit = m["accent"] * (0.45 + 0.6 * diffuse + 0.55 * (env - 0.35))[..., None]
+        gold_lit = gold_lit + m["accent_spec"] * (spec * 0.8)[..., None]
         img = img + (gold_lit - img) * inlay[..., None]
     else:
         deep = lit(solid(size, size, m["inlay"]), m["spec"], 0.7)
@@ -554,7 +597,7 @@ def shade(style, side, king, cx, cy, size):
         soft = cv2.GaussianBlur(inlay, (0, 0), SS * 1.6)
         img = img * (1 - np.clip(soft - inlay, 0, 1)[..., None] * 0.45)
     if gem.max() > 0:
-        stone = rgb(236, 118, 14) if side == "or" else rgb(34, 40, 70)
+        stone = m["stone"]
         facet = np.floor((a + math.pi) / (math.pi / 4)).astype(np.int32)
         tones = np.array([1.25, 1.55, 1.05, 0.70, 0.55, 0.62, 0.85, 1.0], F32)[facet % 8]
         octa = r * np.cos(((a + math.pi / 8) % (math.pi / 4)) - math.pi / 8) / math.cos(math.pi / 8)
@@ -596,7 +639,7 @@ def disc(canvas, style, side, king, cx, cy, depth):
     over(canvas, color, wall)
     if side == "noir":
         foot = np.clip(circle_mask(size, cx, cy + depth, R) - circle_mask(size, cx, cy + depth - 2.2 * SS, R), 0, 1)
-        over(canvas, solid(size, size, rgb(196, 156, 66)), foot)
+        over(canvas, solid(size, size, m["foot"]), foot)
     top, alpha = shade(style, side, king, cx, cy, size)
     over(canvas, top, alpha)
 
@@ -653,16 +696,26 @@ def main():
     os.makedirs(os.path.join(ASSETS, "boards"), exist_ok=True)
     os.makedirs(os.path.join(ASSETS, "pieces"), exist_ok=True)
     sets = {}
-    for style in PIECES:
-        sprites = {}
-        for side in ("or", "noir"):
-            for king in (False, True):
-                data = piece(style, side, king)
-                sprites[(side, king)] = data
-                name = f"{style.lower()}_{side}_{'dame' if king else 'pion'}.webp"
-                Image.fromarray(data, "RGBA").save(os.path.join(ASSETS, "pieces", name), "WEBP", quality=92,
-                                                   method=6, alpha_quality=100)
-        sets[style] = sprites
+    colorway_sets = {}
+    for colorway, _, _, _, _ in COLORWAYS:
+        use_colorway(colorway)
+        for style in PIECES:
+            sprites = {}
+            for side in ("or", "noir"):
+                for king in (False, True):
+                    data = piece(style, side, king)
+                    sprites[(side, king)] = data
+                    # Le coloris d'origine garde les noms historiques des fichiers.
+                    prefix = style.lower() if colorway == "OR_NOIR" else f"{style.lower()}_{colorway.lower()}"
+                    name = f"{prefix}_{side}_{'dame' if king else 'pion'}.webp"
+                    Image.fromarray(data, "RGBA").save(os.path.join(ASSETS, "pieces", name), "WEBP", quality=92,
+                                                       method=6, alpha_quality=100)
+            if colorway == "OR_NOIR":
+                sets[style] = sprites
+            if style == "SCEAU":
+                colorway_sets[colorway] = sprites
+        print("coloris", colorway, flush=True)
+    use_colorway("OR_NOIR")
     for index, (name, spec) in enumerate(BOARDS):
         if only and name not in only:
             continue
@@ -684,6 +737,12 @@ def main():
                     sheet.paste(sp, (x, 0), sp)
                     x += 200
         sheet.save(os.path.join(PREVIEW, "pions.png"))
+        sheet = Image.new("RGB", (len(COLORWAYS) * 2 * 200, 400), (90, 90, 96))
+        for i, (colorway, _, _, _, _) in enumerate(COLORWAYS):
+            for j, (side, king) in enumerate((("or", False), ("noir", False), ("or", True), ("noir", True))):
+                sp = Image.fromarray(colorway_sets[colorway][(side, king)], "RGBA").resize((200, 200), Image.LANCZOS)
+                sheet.paste(sp, ((i * 2 + j % 2) * 200, (j // 2) * 200), sp)
+        sheet.save(os.path.join(PREVIEW, "coloris.png"))
 
 
 if __name__ == "__main__":

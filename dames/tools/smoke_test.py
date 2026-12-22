@@ -129,6 +129,35 @@ def expect(text, step, scrolls=4):
     return False
 
 
+def watch_for(text, seconds):
+    """Vrai si le texte apparaît à un moment quelconque pendant [seconds] secondes (message éphémère)."""
+    end = time.time() + seconds
+    while time.time() < end:
+        if any(text.lower() in t.lower() for t in visible()):
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def ended_on_time():
+    """Libellé d'une partie finie au temps (« Victoire … — temps écoulé »), ou None."""
+    for t in visible():
+        if t.startswith("Victoire") and "temps écoulé" in t:
+            return t
+    return None
+
+
+def moves_count():
+    """Nombre de coups annoncé par le bouton « Coups joués (n) », ou None s'il est introuvable."""
+    for attempt in range(4):
+        for t in visible():
+            m = re.fullmatch(r"Coups joués \((\d+)\)", t)
+            if m:
+                return int(m.group(1))
+        swipe_up()
+    return None
+
+
 def squares():
     """Cases du damier visibles : numéro -> (description, centre)."""
     out = {}
@@ -193,6 +222,12 @@ def looks():
         time.sleep(1.5)
         expect(f"{board} · {pieces}", "choix retenu", 0)
         shot("plateau_" + board.split()[0].lower())
+    top()
+    if tap("Ivoire & Rubis", scrolls=8):
+        top()
+        time.sleep(1.5)
+        expect("· Ivoire & Rubis", "coloris des pions retenu", 0)
+        shot("coloris_ivoire_rubis")
     launch()
     top()
     expect("Lapis-lazuli · Grand classique", "choix conservé après redémarrage", 4)
@@ -356,6 +391,8 @@ def scenario():
             shot(tile.split()[0].lower())
         launch()
 
+    undo_test()
+    spectate()
     bluetooth()
 
     # En dernier : la pendule choisie reste enregistrée comme réglage.
@@ -437,20 +474,140 @@ def clock():
             else:
                 failures.append(f"pendule : pas de remise à 30 s après le coup {after}")
             shot("pendule_partie")
+    # Temps par coup écoulé : la main passe à l'adversaire, la partie continue.
     launch()
     top()
     if tap("Duel") and tap("10 s", scrolls=8) and tap("Commencer", scrolls=8):
-        time.sleep(14)
-        expect("Noir — temps écoulé", "perte au temps")
+        if watch_for("passe son tour", 16):
+            print("OK : temps par coup écoulé, la main passe à l'adversaire")
+        else:
+            failures.append("pendule : aucune main passée après 10 s")
+        late = ended_on_time()
+        if late:
+            failures.append(f"pendule : la partie s'est arrêtée au temps ({late})")
+        else:
+            print("OK : la partie continue après le temps écoulé")
         shot("pendule_temps")
-    # Niveau 10 avec 10 s par coup : l'IA (Or) doit jouer à temps, puis c'est l'humain qui dépasse.
+    # Très courte pendule : 2 s par coup.
+    launch()
+    top()
+    if tap("Duel") and tap("2 s", scrolls=8) and tap("Commencer", scrolls=8):
+        if watch_for("passe son tour", 8):
+            print("OK : pendule de 2 s, la main passe")
+        else:
+            failures.append("pendule : aucune main passée avec 2 s par coup")
+        if ended_on_time():
+            failures.append("pendule 2 s : la partie s'est arrêtée au temps")
+    # Niveau 10 avec 10 s par coup : l'IA (Or) joue à temps ; l'humain, lui, laisse passer son temps.
     launch()
     top()
     if tap("Contre l'IA") and tap("10", scrolls=8) and tap("Noir", scrolls=8) and tap("10 s", scrolls=8):
         if tap("Commencer", scrolls=8):
-            time.sleep(25)
-            expect("Or — temps écoulé", "IA niveau 10 dans les temps")
+            if watch_for("passe son tour", 40):
+                print("OK : IA niveau 10 dans les temps, l'humain passe son tour")
+            else:
+                failures.append("pendule IA : aucune main passée")
+            late = ended_on_time()
+            if late:
+                failures.append(f"pendule IA : fin de partie au temps ({late})")
             shot("pendule_ia")
+    launch()
+
+
+def undo_test():
+    """Retour en arrière contre l'IA : on annule son coup et la réponse, puis on joue autrement."""
+    print("--- Retour en arrière")
+    launch()
+    top()
+    if not tap("JOUER MAINTENANT"):
+        return
+    time.sleep(2)
+    for i in range(3):
+        if not play_one("pion or"):
+            failures.append(f"retour : coup {i + 1} impossible")
+        time.sleep(3)
+    top()
+    before = moves_count()
+    top()
+    if tap("◀ Arrière", prefix=True, scrolls=4):
+        # Le premier retour en arrière demande confirmation (la partie sort des statistiques).
+        tap("Revenir", scrolls=0, required=False)
+        time.sleep(2)
+        top()
+        expect("Retour en arrière", "message du retour en arrière", 3)
+        after = moves_count()
+        if before is not None and after is not None and after == before - 2:
+            print(f"OK : retour en arrière contre l'IA ({before} -> {after} coups)")
+        else:
+            failures.append(f"retour en arrière : {before} -> {after} coups au lieu de {before} - 2")
+        shot("retour_arriere")
+        top()
+        if play_one("pion or"):
+            time.sleep(3)
+            again = moves_count()
+            if again == (after or 0) + 2:
+                print("OK : on rejoue autrement, l'IA répond")
+            else:
+                failures.append(f"retour en arrière : après un nouveau coup, {again} coups (attendu {(after or 0) + 2})")
+        else:
+            failures.append("retour en arrière : impossible de rejouer")
+        # Retour jusqu'au premier coup : deux retours de plus.
+        for _ in range(5):
+            top()
+            if not tap("◀ Arrière", prefix=True, scrolls=4, required=False):
+                break
+            time.sleep(1.5)
+        top()
+        last = moves_count()
+        if last == 0:
+            print("OK : retour possible jusqu'au premier coup")
+        else:
+            failures.append(f"retour en arrière : {last} coups restent après tous les retours")
+    launch()
+
+
+def spectate():
+    """Deux Grands Maîtres jouent seuls ; pause, explication d'un coup, retour d'un coup."""
+    print("--- Deux Grands Maîtres")
+    launch()
+    top()
+    if not tap("REGARDER DEUX GRANDS MAÎTRES JOUER", scrolls=3):
+        return
+    if not tap("Commencer", scrolls=8):
+        return
+    time.sleep(2)
+    tap("Rapide", scrolls=4, required=False)
+    time.sleep(14)
+    count = moves_count()
+    if count is not None and count >= 6:
+        print(f"OK : les deux Grands Maîtres ont joué {count} coups seuls")
+    else:
+        failures.append(f"Grands Maîtres : seulement {count} coups après 14 s")
+    shot("grands_maitres")
+    top()
+    if tap("Pause", scrolls=4):
+        time.sleep(2)
+        a = moves_count()
+        time.sleep(6)
+        b = moves_count()
+        if a is not None and a == b:
+            print("OK : la pause arrête les Grands Maîtres")
+        else:
+            failures.append(f"Grands Maîtres : {a} puis {b} coups pendant la pause")
+        top()
+        if tap("Pourquoi ?", scrolls=4):
+            expect("Calcul : profondeur", "explication avec le calcul", 3)
+            shot("grands_maitres_pourquoi")
+        top()
+        if tap("Arrière", scrolls=4):
+            time.sleep(1.5)
+            c = moves_count()
+            if a is not None and c == a - 1:
+                print("OK : retour d'un coup pendant la pause")
+            else:
+                failures.append(f"Grands Maîtres : {a} -> {c} coups après « Arrière »")
+        top()
+        tap("Reprendre", scrolls=4, required=False)
     launch()
 
 

@@ -9,6 +9,7 @@ enum class Reason(val label: String) {
     QUIET_MOVES("trop de coups de dames sans prise ni pion avancé"),
     ENDGAME("finale limitée par le règlement"),
     AGREEMENT("accord des joueurs"),
+    IDLE("le temps est écoulé six fois de suite sans coup joué"),
 }
 
 /** Résultat : [winner] nul signifie partie nulle. */
@@ -25,6 +26,13 @@ class Game(val variant: Variant, val start: Position = Position.initial(variant)
     private val history = arrayListOf(start)
     private val seen = HashMap<Long, Int>().apply { put(start.hash(), 1) }
 
+    /**
+     * Mains passées : chaque entrée est le nombre de coups déjà joués quand le temps d'un joueur s'est
+     * écoulé. Passer ne change que le camp au trait de la dernière position, de sorte que
+     * `positions[i].turn` reste le camp qui joue le coup i.
+     */
+    private val passed = ArrayList<Int>()
+
     /** Demi-coups consécutifs de dames sans prise. */
     var quiet = 0
         private set
@@ -36,7 +44,14 @@ class Game(val variant: Variant, val start: Position = Position.initial(variant)
     var result: Result? = null
         private set
 
+    /** Passes consécutives depuis le dernier coup. */
+    var idlePasses = 0
+        private set
+
     val moves: List<Move> get() = played
+
+    /** Pour chaque main passée, le nombre de coups joués à ce moment-là. */
+    val passes: List<Int> get() = passed
     val positions: List<Position> get() = history
     val position: Position get() = history.last()
     val turn: Side get() = position.turn
@@ -58,6 +73,7 @@ class Game(val variant: Variant, val start: Position = Position.initial(variant)
         val next = before.after(legal)
         val kingMove = before.at(legal.from)?.king == true
         quiet = if (legal.isCapture || !kingMove) 0 else quiet + 1
+        idlePasses = 0
         played.add(legal)
         history.add(next)
         val key = next.hash()
@@ -73,6 +89,49 @@ class Game(val variant: Variant, val start: Position = Position.initial(variant)
             else -> null
         }
         return true
+    }
+
+    /**
+     * Le temps du joueur au trait est écoulé : la main passe à l'adversaire, qui joue à sa place.
+     * Faux si la partie est finie ou si l'adversaire n'aurait aucun coup à jouer (le joueur garde alors
+     * la main). Après [MAX_IDLE_PASSES] passes de suite, personne ne jouant plus, la partie est nulle.
+     */
+    fun pass(): Boolean {
+        if (over) return false
+        val before = position
+        val after = before.copy(turn = before.turn.other)
+        if (generator.moves(after).isEmpty()) return false
+        val oldKey = before.hash()
+        seen[oldKey] = (seen[oldKey] ?: 1) - 1
+        history[history.size - 1] = after
+        val key = after.hash()
+        seen[key] = (seen[key] ?: 0) + 1
+        passed.add(played.size)
+        idlePasses++
+        result = when {
+            seen.getValue(key) >= 3 -> Result(null, Reason.REPETITION)
+            idlePasses >= MAX_IDLE_PASSES -> Result(null, Reason.IDLE)
+            else -> null
+        }
+        return true
+    }
+
+    /**
+     * Nouvelle partie revenue juste avant le coup numéro [kept] (0 = début) : la même position que
+     * `positions[kept]`, avec le même camp au trait. La partie d'origine n'est pas modifiée.
+     */
+    fun rewound(kept: Int): Game {
+        require(kept in 0..played.size)
+        val copy = Game(variant, start)
+        var next = 0
+        for (i in 0..kept) {
+            while (next < passed.size && passed[next] == i) {
+                copy.pass()
+                next++
+            }
+            if (i < kept) copy.play(played[i])
+        }
+        return copy
     }
 
     private fun lossFor(p: Position): Result =
@@ -152,6 +211,8 @@ class Game(val variant: Variant, val start: Position = Position.initial(variant)
     }
 
     companion object {
+        /** Temps écoulés de suite (chaque camp compris) au bout desquels la partie est déclarée nulle. */
+        const val MAX_IDLE_PASSES = 6
         const val SIXTEEN_EACH_AS_PLIES = 32
         const val FIVE_EACH_AS_PLIES = 10
     }

@@ -73,6 +73,7 @@ import com.kbs.dames.ui.components.drawPiece
 import com.kbs.dames.ui.components.LocalAppearance
 import com.kbs.dames.ui.components.pieceArt
 import com.kbs.dames.ui.components.boardLook
+import com.kbs.dames.ui.components.pieceColors
 import com.kbs.dames.ui.components.pieceLook
 import com.kbs.dames.ui.components.stoneBackground
 import com.kbs.dames.ui.theme.LocalPalette
@@ -207,6 +208,11 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
                 color = p.muted, style = MaterialTheme.typography.bodyMedium,
             )
             FrameButton("JOUER PAR BLUETOOTH", { app.go(Screen.Bluetooth) }, Modifier.fillMaxWidth().heightIn(min = 56.dp))
+            FrameButton(
+                "REGARDER DEUX GRANDS MAÎTRES JOUER",
+                { app.go(Screen.Setup("SPECTATE")) },
+                Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            )
 
             for (saved in app.saved.take(3)) {
                 Panel(onClick = { if (vm.resume(saved)) app.go(Screen.Play) else app.refresh() }) {
@@ -220,7 +226,7 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
                     Column(Modifier.weight(1f)) {
                         Text("Plateaux & pions", color = p.champagne, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            "${boardLook(app.settings.board).label} · ${pieceLook(app.settings.pieces).label}",
+                            "${boardLook(app.settings.board).label} · ${pieceLook(app.settings.pieces).label} · ${pieceColors(app.settings.pieceColors).label}",
                             color = p.muted, style = MaterialTheme.typography.bodyMedium,
                         )
                     }
@@ -278,19 +284,37 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
     val p = LocalPalette.current
     val profile = app.profile ?: return
     val solo = mode == "SOLO"
+    val spectate = mode == "SPECTATE"
     var variant by rememberSaveable { mutableStateOf(app.settings.variant) }
-    var level by rememberSaveable { mutableStateOf(app.settings.aiLevel) }
+    var level by rememberSaveable { mutableStateOf(if (spectate) 9 else app.settings.aiLevel) }
     var side by rememberSaveable { mutableStateOf(profile.side) }
     var minutes by rememberSaveable { mutableStateOf(app.settings.minutes) }
     var moveSeconds by rememberSaveable { mutableStateOf(app.settings.moveSeconds) }
     var opponent by rememberSaveable { mutableStateOf(app.profiles.firstOrNull { it.id != profile.id }?.id ?: 0L) }
     var guest by rememberSaveable { mutableStateOf("Invité") }
 
-    Page(if (solo) "Contre le Grand Maître KBS" else "Duel sur le même téléphone", app::back) {
+    Page(
+        when {
+            spectate -> "Deux Grands Maîtres"
+            solo -> "Contre le Grand Maître KBS"
+            else -> "Duel sur le même téléphone"
+        },
+        app::back,
+    ) {
         SectionTitle("Variante")
         VariantPicker(Variant.valueOf(variant)) { variant = it.name }
 
-        if (solo) {
+        if (spectate) {
+            SectionTitle("Niveau des deux joueurs")
+            Choices { for (l in Level.ALL.filter { it.number >= 8 }) Chip(l.label, l.number == level, { level = l.number }) }
+            val chosen = Level.of(level)
+            Text("${chosen.label} — ${chosen.detail}", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Les deux joueurs ont la même force : la partie peut finir par une nulle. À chaque coup, « Pourquoi ? » " +
+                    "montre ce que le calcul a trouvé (profondeur, évaluation, suite envisagée).",
+                color = p.muted, style = MaterialTheme.typography.bodyMedium,
+            )
+        } else if (solo) {
             SectionTitle("Niveau")
             Choices { for (l in Level.ALL) Chip("${l.number}", l.number == level, { level = l.number }) }
             val chosen = Level.of(level)
@@ -311,6 +335,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
             }
         }
 
+        if (!spectate) {
         SectionTitle(if (solo) "Votre couleur" else "Couleur de ${profile.name}")
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PieceIcon(Piece.GOLD_MAN)
@@ -327,7 +352,9 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
             moveSeconds = s
         }
 
-        if (!solo) {
+        }
+
+        if (!solo && !spectate) {
             Panel {
                 SwitchRow("Retourner le plateau", "Vers le joueur qui doit jouer.", app.settings.flipDuel) { on -> app.update { it.copy(flipDuel = on) } }
                 SwitchRow("Écran de passage", "Attendre que le joueur suivant soit prêt.", app.settings.handoff) { on -> app.update { it.copy(handoff = on) } }
@@ -337,9 +364,17 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
         GoldButton(
             "Commencer",
             {
-                app.update { it.copy(variant = variant, aiLevel = level, minutes = minutes, moveSeconds = moveSeconds) }
+                if (spectate) {
+                    app.update { it.copy(variant = variant) }
+                } else {
+                    app.update { it.copy(variant = variant, aiLevel = level, minutes = minutes, moveSeconds = moveSeconds) }
+                }
                 val human = Side.valueOf(side)
-                if (solo) {
+                if (spectate) {
+                    vm.start(
+                        MatchConfig("SPECTATE", Variant.valueOf(variant), level, null, "Grand Maître · Or", "Grand Maître · Noir", 0, 0, 0),
+                    )
+                } else if (solo) {
                     startSolo(app, vm, Variant.valueOf(variant), level, human, minutes, moveSeconds)
                 } else {
                     val other = app.profiles.firstOrNull { it.id == opponent }
@@ -372,8 +407,8 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
 fun ClockPicker(minutes: Int, moveSeconds: Int, onPick: (minutes: Int, moveSeconds: Int) -> Unit) {
     val p = LocalPalette.current
     Choices { Chip("Sans pendule", minutes == 0 && moveSeconds == 0, { onPick(0, 0) }) }
-    Text("Temps par coup", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+    Text("Temps par coup : s'il s'écoule, la main passe à l'adversaire", color = p.muted, style = MaterialTheme.typography.bodyMedium)
     Choices { for (s in Clock.PER_MOVE) Chip(Clock.perMoveLabel(s), moveSeconds == s, { onPick(0, s) }) }
-    Text("Temps par partie, pour chaque joueur", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+    Text("Temps par partie, pour chaque joueur : s'il s'écoule, la partie est perdue", color = p.muted, style = MaterialTheme.typography.bodyMedium)
     Choices { for (m in Clock.PER_GAME) Chip("$m min", moveSeconds == 0 && minutes == m, { onPick(m, 0) }) }
 }

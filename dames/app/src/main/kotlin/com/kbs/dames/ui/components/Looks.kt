@@ -41,12 +41,29 @@ val PIECE_LOOKS = listOf(
     Look("JOYAU", "Joyau", "Une pierre taillée au centre : ambre ou saphir."),
 )
 
+/** Couleurs des deux camps. Le premier camp s'appelle toujours « Or » et le second « Noir » dans le jeu. */
+val PIECE_COLORS = listOf(
+    Look("OR_NOIR", "Or & Noir", "La signature KBS."),
+    Look("IVOIRE_EBENE", "Ivoire & Ébène", "Le duo classique, en blanc cassé et noir."),
+    Look("ARGENT_SAPHIR", "Argent & Saphir", "Métal argenté contre bleu royal."),
+    Look("IVOIRE_RUBIS", "Ivoire & Rubis", "Blanc cassé contre rouge profond."),
+    Look("OR_EMERAUDE", "Or & Émeraude", "Or poli contre vert foncé."),
+    Look("ARGENT_AMETHYSTE", "Argent & Améthyste", "Argent contre violet impérial."),
+)
+
+fun pieceColors(id: String): Look = PIECE_COLORS.firstOrNull { it.id == id } ?: PIECE_COLORS[0]
+
 fun boardLook(id: String): Look = BOARD_LOOKS.firstOrNull { it.id == id } ?: BOARD_LOOKS[0]
 
 fun pieceLook(id: String): Look = PIECE_LOOKS.firstOrNull { it.id == id } ?: PIECE_LOOKS[0]
 
 /** Apparence en cours : lue par tous les damiers. « flat » : cases unies (contraste renforcé). */
-data class Appearance(val board: String = "OBSIDIENNE", val pieces: String = "SCEAU", val flat: Boolean = false)
+data class Appearance(
+    val board: String = "OBSIDIENNE",
+    val pieces: String = "SCEAU",
+    val flat: Boolean = false,
+    val colors: String = "OR_NOIR",
+)
 
 val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
@@ -94,9 +111,12 @@ class PieceArt(
 }
 
 @Composable
-fun pieceArt(id: String): PieceArt {
+fun pieceArt(id: String, colors: String = LocalAppearance.current.colors): PieceArt {
     val context = LocalContext.current
-    val name = pieceLook(id).id.lowercase()
+    val style = pieceLook(id).id.lowercase()
+    val colorway = pieceColors(colors).id
+    // Les fichiers du coloris d'origine n'ont pas de mention de coloris dans leur nom.
+    val name = if (colorway == PIECE_COLORS[0].id) style else "${style}_${colorway.lowercase()}"
     return remember(name) {
         fun load(kind: String) = Images.load(context, "pieces/${name}_$kind.webp")
         PieceArt(load("or_pion"), load("or_dame"), load("noir_pion"), load("noir_dame"))

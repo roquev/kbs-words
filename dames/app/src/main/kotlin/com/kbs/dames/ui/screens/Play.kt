@@ -62,9 +62,47 @@ fun boardStyle(app: AppViewModel) = BoardStyle(
     aids = app.settings.aids,
 )
 
-fun clockText(ms: Long): String {
+fun clockText(ms: Long, tenths: Boolean = false): String {
+    if (tenths) {
+        // Pendule très courte : les dixièmes de seconde comptent.
+        val t = (ms + 99) / 100
+        return "${t / 10},${t % 10} s"
+    }
     val seconds = (ms + 999) / 1000
     return "%d:%02d".format(seconds / 60, seconds % 60)
+}
+
+/** Liste des coups par ligne ; une main passée (temps par coup écoulé) est signalée. */
+private fun moveRows(game: Game): List<String> {
+    val tokens = ArrayList<Pair<Side?, String>>()
+    var next = 0
+    for (i in 0..game.moves.size) {
+        while (next < game.passes.size && game.passes[next] == i) {
+            tokens.add(null to "(temps écoulé)")
+            next++
+        }
+        // positions[i].turn est le camp qui a joué le coup i, même après une main passée.
+        if (i < game.moves.size) tokens.add(game.positions[i].turn to game.moves[i].toString())
+    }
+    val rows = ArrayList<String>()
+    val row = StringBuilder()
+    var number = 0
+    fun flush() {
+        if (row.isNotEmpty()) rows.add(row.toString())
+        row.setLength(0)
+    }
+    for ((side, text) in tokens) {
+        if (side == game.variant.first || row.isEmpty()) {
+            flush()
+            number++
+            row.append("$number. ")
+        } else {
+            row.append("    ")
+        }
+        row.append(text)
+    }
+    flush()
+    return rows
 }
 
 @Composable
@@ -91,11 +129,13 @@ private fun PlayerBar(vm: GameViewModel, game: Game, side: Side) {
             }
             if (config.timed) {
                 val left = if (side == Side.GOLD) vm.goldMs else vm.blackMs
+                val shortClock = config.moveSeconds in 1..10
+                val alarm = if (config.moveSeconds > 0) minOf(5_000L, config.timeMs / 3) else 5_000L
                 Text(
-                    clockText(left),
+                    clockText(left, shortClock),
                     style = MaterialTheme.typography.headlineSmall,
                     color = when {
-                        turn && left <= 5_000 -> Color(0xFFE0483A)
+                        turn && left <= alarm -> Color(0xFFE0483A)
                         turn -> p.champagne
                         else -> p.muted
                     },
@@ -191,6 +231,9 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
             Panel {
                 Text(result.label, style = MaterialTheme.typography.titleLarge, color = p.champagne)
                 for (t in vm.newTrophies) Text("Nouveau trophée : ${t.title}", color = p.bright)
+                if (config.undone) {
+                    Text("Partie avec retour en arrière : elle n'est pas comptée dans les statistiques.", color = p.muted)
+                }
                 if (vm.recordId > 0 && !linked) {
                     GoldButton("Analyser la partie", { app.replace(Screen.Review(vm.recordId)) }, Modifier.fillMaxWidth())
                 }
@@ -232,6 +275,27 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
                 FrameButton("Nulle", { confirm = "draw" }, Modifier.weight(1f), connected && (link.match?.myOffer ?: -1) < 0)
                 FrameButton("Abandon", { confirm = "resign" }, Modifier.weight(1f), connected)
             }
+        } else if (config.spectate) {
+            Text(
+                vm.message.ifEmpty {
+                    if (vm.paused) "En pause." else "Deux Grands Maîtres jouent l'un contre l'autre. Touchez « Pourquoi ? » après un coup."
+                },
+                color = if (vm.message.isNotEmpty()) p.bright else p.muted,
+            )
+            vm.explanation?.let { Panel { Text(it, style = MaterialTheme.typography.bodyMedium) } }
+            Text("Allure (« Rapide » raccourcit la réflexion)", color = p.muted, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((i, label) in listOf("Lent", "Normal", "Rapide").withIndex()) {
+                    if (vm.pace == i) GoldButton(label, { vm.choosePace(i) }, Modifier.weight(1f))
+                    else FrameButton(label, { vm.choosePace(i) }, Modifier.weight(1f))
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FrameButton(if (vm.paused) "Reprendre" else "Pause", { if (vm.paused) vm.unpause() else vm.pause() }, Modifier.weight(1f))
+                FrameButton("Arrière", { vm.undo() }, Modifier.weight(1f), vm.paused && vm.canUndo)
+                FrameButton("Pourquoi ?", { vm.explain() }, Modifier.weight(1f), moves > 0)
+            }
+            Text("« Arrière » est possible pendant la pause : la partie reprend ensuite depuis cette position.", color = p.muted, style = MaterialTheme.typography.bodyMedium)
         } else {
             if (vm.message.isNotEmpty()) Text(vm.message, color = p.bright)
             vm.explanation?.let { Panel { Text(it, style = MaterialTheme.typography.bodyMedium) } }
@@ -248,10 +312,17 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
                 FrameButton("Abandon", { confirm = "resign" }, Modifier.weight(1f), !vm.aiTurn)
                 if (config.mode != "TOURNAMENT") FrameButton("Rejouer", { confirm = "restart" }, Modifier.weight(1f))
             }
+            if (config.mode != "TOURNAMENT") {
+                FrameButton(
+                    "◀ Arrière : revenir au coup précédent",
+                    { if (config.undone) vm.undo() else confirm = "undo" },
+                    Modifier.fillMaxWidth(), vm.canUndo,
+                )
+            }
         }
         FrameButton(if (history) "Masquer les coups" else "Coups joués ($moves)", { history = !history }, Modifier.fillMaxWidth())
         if (history) {
-            val lines = game.moves.chunked(2).mapIndexed { i, pair -> "${i + 1}. " + pair.joinToString("    ") }
+            val lines = moveRows(game)
             Text(if (lines.isEmpty()) "Aucun coup pour l'instant." else lines.joinToString("\n"), color = p.muted)
         }
     }
@@ -299,6 +370,12 @@ fun PlayScreen(app: AppViewModel, vm: GameViewModel) {
             "Abandonner ?",
             if (linked) "Vous perdez la partie." else "${config.name(game.turn)} perd la partie.", "Abandonner",
             { confirm = ""; vm.resign(game.turn) }, { confirm = "" },
+        )
+        "undo" -> Confirm(
+            "Revenir en arrière ?",
+            "Vous pourrez rejouer autrement, autant de fois que vous voulez, jusqu'au premier coup. " +
+                "Une partie avec retour en arrière n'est pas comptée dans les statistiques.",
+            "Revenir", { confirm = ""; vm.undo() }, { confirm = "" },
         )
         "restart" -> Confirm(
             "Recommencer ?", "La partie en cours sera effacée.", "Recommencer",

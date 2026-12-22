@@ -55,8 +55,13 @@ data class MatchConfig(
     val moveSeconds: Int = 0,
     /** Camp joué sur l'autre téléphone (Bluetooth) ; nul sinon. */
     val remoteSide: Side? = null,
+    /** La partie a connu un retour en arrière : elle n'entre plus dans les statistiques. */
+    val undone: Boolean = false,
 ) {
     val linked: Boolean get() = remoteSide != null
+
+    /** Deux Grands Maîtres jouent l'un contre l'autre ; la personne regarde. */
+    val spectate: Boolean get() = mode == "SPECTATE"
     val timed: Boolean get() = minutes > 0 || moveSeconds > 0
     val timeMs: Long get() = if (moveSeconds > 0) moveSeconds * 1_000L else minutes * 60_000L
 
@@ -66,7 +71,7 @@ data class MatchConfig(
 
     fun encode(goldMs: Long, blackMs: Long, elapsedMs: Long): String = listOf(
         mode, variant.name, aiLevel, aiSide?.name ?: "-", clean(goldName), clean(blackName), goldProfile, blackProfile,
-        minutes, tournamentId, matchId, goldMs, blackMs, elapsedMs, moveSeconds,
+        minutes, tournamentId, matchId, goldMs, blackMs, elapsedMs, moveSeconds, if (undone) 1 else 0,
     ).joinToString("\t")
 
     private fun clean(s: String) = SaveCodec.clean(s)
@@ -106,6 +111,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     var handoff by mutableStateOf(false)
         private set
 
+    /** Partie de deux Grands Maîtres : 0 lent, 1 normal, 2 rapide (réflexion plus courte). */
+    var pace by mutableIntStateOf(1)
+        private set
+
     private var builder: MoveBuilder? = null
     private var animation: MoveAnimation? = null
     private var animationId = 0
@@ -114,6 +123,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var clockJob: Job? = null
     private var searcher: Searcher? = null
     private var aiPlan: List<Move> = emptyList()
+    private var aiDepth = 0
+    private var aiScore = 0
+    private var aiMover = Side.GOLD
     private var finished = false
 
     val active: Boolean get() = game != null && !finished
@@ -123,7 +135,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun start(config: MatchConfig, position: Position? = null) {
         link.quit()
         stopWork()
-        this.config = config
+        this.config = config.copy(undone = false)
         goldMs = config.timeMs
         blackMs = config.timeMs
         elapsedMs = 0
@@ -144,6 +156,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         config = MatchConfig(
             f[0], Variant.valueOf(f[1]), f[2].toInt(), Side.entries.firstOrNull { it.name == f[3] }, f[4], f[5],
             f[6].toLong(), f[7].toLong(), f[8].toInt(), f[9].toLong(), f[10].toInt(), f.getOrNull(14)?.toInt() ?: 0,
+            undone = f.getOrNull(15) == "1",
         )
         goldMs = f[11].toLong()
         blackMs = f[12].toLong()
@@ -182,6 +195,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (side == Side.GOLD) goldMs = gold else blackMs = black
     }
 
+    /** Pendule par coup : l'autre téléphone a laissé passer son temps, la main est à ce téléphone. */
+    fun remotePass() {
+        val c = config ?: return
+        goldMs = c.timeMs
+        blackMs = c.timeMs
+        message = "Temps écoulé : ${link.peerName} passe son tour. À vous de jouer."
+        app.sounds.play(Sound.INVALID)
+        prepare()
+    }
+
     /** La liaison ou la partie a changé sans coup joué : redessiner, et conclure si c'est fini. */
     fun linkedChanged() {
         revision++
@@ -210,6 +233,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         handoff = false
         animation = null
         aiPlan = emptyList()
+        aiDepth = 0
         prepare()
         startClock()
         when {
@@ -224,7 +248,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         revision++
     }
 
-    val aiTurn: Boolean get() = game?.let { !it.over && config?.aiSide == it.turn } ?: false
+    val aiTurn: Boolean get() = game?.let { !it.over && (config?.spectate == true || config?.aiSide == it.turn) } ?: false
 
     /** Bluetooth : ce n'est pas à ce téléphone de jouer (tour de l'autre, coupure ou nulle en attente). */
     private val waiting: Boolean get() = config?.linked == true && !link.canPlay
@@ -301,6 +325,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!g.play(move)) return
         animation = MoveAnimation(++animationId, before, move)
         hint = null
+        explanation = null
         message = ""
         app.sounds.play(
             when {
@@ -333,8 +358,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!aiTurn || paused) return
         aiJob?.cancel()
         val remaining = if (g.turn == Side.GOLD) goldMs else blackMs
-        val level = Level.of(c.aiLevel).let { if (c.timed) it.withClock(remaining, c.moveSeconds > 0) else it }
-        val minimum = if (c.timed) Clock.aiPause(remaining) else 650L
+        // L'IA joue vite : sa réflexion est plafonnée, même quand la pendule lui laisse beaucoup de temps.
+        var level = Level.of(c.aiLevel).forPlay().let { if (c.timed) it.withClock(remaining, c.moveSeconds > 0) else it }
+        if (c.spectate && pace == PACE_FAST) level = level.copy(millis = minOf(level.millis, FAST_THINK_MS))
+        val minimum = when {
+            c.spectate -> PACE_PAUSE_MS[pace.coerceIn(0, PACE_PAUSE_MS.size - 1)]
+            c.timed -> Clock.aiPause(remaining)
+            else -> Clock.AI_PAUSE_MS
+        }
         val s = Searcher(g.variant)
         searcher = s
         thinking = true
@@ -348,6 +379,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             thinking = false
             if (result != null && game === g && g.position == position && !paused) {
                 aiPlan = result.line
+                aiDepth = result.depth
+                aiScore = result.score
+                aiMover = position.turn
                 apply(result.move, human = false)
             }
         }
@@ -372,6 +406,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             parts.add("Suite envisagée par le Grand Maître : " + aiPlan.drop(1).take(5).joinToString("  ") + ".")
         }
         if (parts.isEmpty()) parts.add("Coup calme qui améliore la position selon le calcul du niveau ${config?.aiLevel}.")
+        if (aiDepth > 0 && aiPlan.firstOrNull() == move) {
+            val gold = if (aiMover == Side.GOLD) aiScore else -aiScore
+            parts.add("Calcul : profondeur $aiDepth, ${evalText(gold)}.")
+        }
         explanation = "$move — " + parts.joinToString(" ")
     }
 
@@ -390,6 +428,62 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 revision++
             }
         }
+    }
+
+    fun choosePace(value: Int) {
+        pace = value.coerceIn(0, PACE_PAUSE_MS.size - 1)
+        revision++
+    }
+
+    /**
+     * Demi-coup où revenir : contre l'IA, la dernière position où c'est au joueur de jouer (son coup et la
+     * réponse de l'IA sont annulés) ; en duel et en spectacle, le coup précédent. -1 si rien à reprendre.
+     */
+    private fun undoTarget(): Int {
+        val g = game ?: return -1
+        val c = config ?: return -1
+        if (g.over || c.linked || c.mode == "TOURNAMENT") return -1
+        val human = c.aiSide?.other
+        for (n in g.moves.size - 1 downTo 0) {
+            if (human == null || g.positions[n].turn == human) return n
+        }
+        return -1
+    }
+
+    /** Lu pendant la composition : relit aussi [revision]. */
+    val canUndo: Boolean get() = revision >= 0 && undoTarget() >= 0
+
+    /** Retour en arrière : la partie reprend avant le coup choisi, sans toucher à l'original. */
+    fun undo() {
+        val g = game ?: return
+        val c = config ?: return
+        val n = undoTarget()
+        if (n < 0) return
+        searcher?.cancel()
+        aiJob?.cancel()
+        thinking = false
+        game = g.rewound(n)
+        // Un retour en arrière sort la partie des statistiques ; le spectacle n'en a pas.
+        if (!c.undone && !c.spectate) config = c.copy(undone = true)
+        if (c.moveSeconds > 0) {
+            goldMs = c.timeMs
+            blackMs = c.timeMs
+        }
+        hint = null
+        explanation = null
+        animation = null
+        handoff = false
+        aiPlan = emptyList()
+        aiDepth = 0
+        val left = "$n coup${if (n > 1) "s" else ""} joué${if (n > 1) "s" else ""}"
+        message = if (c.spectate) {
+            "Retour en arrière : $left."
+        } else {
+            "Retour en arrière : $left. Jouez autrement, ou touchez « Conseil » pour voir le meilleur coup."
+        }
+        prepare()
+        save()
+        maybeAi()
     }
 
     fun pause() {
@@ -436,7 +530,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
         val position = g.position
         viewModelScope.launch {
-            val r = withContext(Dispatchers.Default) { Searcher(g.variant).search(position, Level.of(8)) }
+            val r = withContext(Dispatchers.Default) { Searcher(g.variant).search(position, Level.of(8).forPlay()) }
             if (game !== g || g.position != position || r == null) return@launch
             val forAi = if (position.turn == c.aiSide) r.score else -r.score
             if (g.moves.size >= 30 && forAi <= 20) {
@@ -466,23 +560,66 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 elapsedMs += spent
                 if (config?.timed != true) continue
                 if (g.turn == Side.GOLD) goldMs = (goldMs - spent).coerceAtLeast(0) else blackMs = (blackMs - spent).coerceAtLeast(0)
+                val c = config ?: continue
                 if (remote != null) {
                     // Chaque téléphone ne déclare que la fin de son propre temps.
                     val local = remote.other
                     if (g.turn == local && (if (local == Side.GOLD) goldMs else blackMs) == 0L) {
-                        link.flagFell()
+                        if (c.moveSeconds > 0) {
+                            // Temps par coup : la main passe à l'adversaire.
+                            val passed = link.passTurn()
+                            goldMs = c.timeMs
+                            blackMs = c.timeMs
+                            if (passed) {
+                                message = "Temps écoulé : vous passez votre tour."
+                                app.sounds.play(Sound.INVALID)
+                                prepare()
+                            }
+                        } else {
+                            link.flagFell()
+                        }
                         linkedChanged()
                     }
                 } else if (goldMs == 0L || blackMs == 0L) {
-                    searcher?.cancel()
-                    aiJob?.cancel()
-                    thinking = false
-                    g.timeout(if (goldMs == 0L) Side.GOLD else Side.BLACK)
-                    revision++
-                    finish()
+                    if (c.moveSeconds > 0) {
+                        timeRanOut(g, c)
+                    } else {
+                        searcher?.cancel()
+                        aiJob?.cancel()
+                        thinking = false
+                        g.timeout(if (goldMs == 0L) Side.GOLD else Side.BLACK)
+                        revision++
+                        finish()
+                    }
                 }
             }
         }
+    }
+
+    /** Temps par coup écoulé : la main passe à l'adversaire, qui joue à la place du joueur en retard. */
+    private fun timeRanOut(g: Game, c: MatchConfig) {
+        val late = g.turn
+        searcher?.cancel()
+        aiJob?.cancel()
+        thinking = false
+        hint = null
+        explanation = null
+        val passed = g.pass()
+        goldMs = c.timeMs
+        blackMs = c.timeMs
+        if (!passed) {
+            // L'adversaire n'aurait aucun coup : lui donner la main le ferait perdre sans avoir joué.
+            message = "Temps écoulé, mais ${c.name(late.other)} n'a aucun coup à jouer : le chrono repart."
+            revision++
+            maybeAi()
+            return
+        }
+        message = "Temps écoulé : ${c.name(late)} passe son tour. ${c.name(late.other)} joue."
+        app.sounds.play(Sound.INVALID)
+        if (!g.over && c.aiSide == null && !c.spectate && settings.handoff) handoff = true
+        prepare()
+        save()
+        if (g.over) finish() else maybeAi()
     }
 
     /** Sauvegarde automatique après chaque coup et à la mise en veille. */
@@ -506,7 +643,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         app.scope.launch {
             app.repository.dao.deleteSaved(c.slot)
             // Une partie rejouée depuis l'analyseur est un exercice : elle n'est pas enregistrée.
-            if (c.mode == "PRACTICE") return@launch
+            if (c.mode == "PRACTICE" || c.undone) return@launch
             var tournament: Tournament? = null
             var entity: TournamentEntity? = null
             if (c.mode == "TOURNAMENT") {
@@ -526,7 +663,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
-            val seats = Seats(c.goldName, c.blackName, c.goldProfile, c.blackProfile, if (c.aiSide == null) 0 else c.aiLevel, c.aiSide)
+            val seats = Seats(
+                c.goldName, c.blackName, c.goldProfile, c.blackProfile,
+                if (c.aiSide == null && !c.spectate) 0 else c.aiLevel, c.aiSide,
+            )
             val (id, unlocked) = app.repository.recordGame(g, c.mode, seats, elapsedMs)
             recordId = id
             val champion = tournament?.champion
@@ -566,4 +706,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         link.quit()
         stopWork()
     }
+
+    private companion object {
+        const val PACE_FAST = 2
+
+        /** Durée minimale d'un coup quand deux Grands Maîtres jouent : lent, normal, rapide. */
+        val PACE_PAUSE_MS = longArrayOf(3_000L, 1_500L, 400L)
+
+        /** Réflexion maximale en allure rapide. */
+        const val FAST_THINK_MS = 500L
+    }
+}
+
+private fun evalText(gold: Int): String = when {
+    Searcher.isWin(gold) -> "gain forcé trouvé pour l'or"
+    Searcher.isLoss(gold) -> "gain forcé trouvé pour le noir"
+    gold > 10 -> "évaluation : avantage or %.1f".format(gold / 100.0)
+    gold < -10 -> "évaluation : avantage noir %.1f".format(-gold / 100.0)
+    else -> "évaluation : équilibre"
 }

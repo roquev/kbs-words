@@ -67,6 +67,7 @@ private fun modeName(mode: String) = when (mode) {
     "DUEL" -> "Duel local"
     "TOURNAMENT" -> "Tournoi"
     "BLUETOOTH" -> "Bluetooth"
+    "SPECTATE" -> "Grands Maîtres"
     else -> mode
 }
 
@@ -106,7 +107,7 @@ fun LibraryScreen(app: AppViewModel, vm: GameViewModel, analyser: Boolean) {
             }
         }
         SectionTitle("Parties terminées")
-        Choices { for (f in listOf("Toutes", "Favorites", "Contre l'IA", "Duel local", "Bluetooth", "Tournoi")) Chip(f, f == filter, { filter = f }) }
+        Choices { for (f in listOf("Toutes", "Favorites", "Contre l'IA", "Duel local", "Bluetooth", "Grands Maîtres", "Tournoi")) Chip(f, f == filter, { filter = f }) }
         val shown = records.filter {
             when (filter) {
                 "Toutes" -> true

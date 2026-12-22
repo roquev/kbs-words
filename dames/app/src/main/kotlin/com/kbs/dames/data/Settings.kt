@@ -42,6 +42,8 @@ data class Settings(
     /** Décor du plateau et modèle de pions (voir ui/components/Looks.kt). */
     val board: String = "OBSIDIENNE",
     val pieces: String = "SCEAU",
+    /** Couleurs des deux camps (voir PIECE_COLORS dans ui/components/Looks.kt). */
+    val pieceColors: String = "OR_NOIR",
 )
 
 class SettingsStore(private val context: Context) {
@@ -65,6 +67,7 @@ class SettingsStore(private val context: Context) {
         val splash = booleanPreferencesKey("splash")
         val board = stringPreferencesKey("board")
         val pieces = stringPreferencesKey("pieces")
+        val pieceColors = stringPreferencesKey("pieceColors")
     }
 
     private fun read(p: Preferences): Settings {
@@ -89,6 +92,7 @@ class SettingsStore(private val context: Context) {
             splash = p[Keys.splash] ?: d.splash,
             board = p[Keys.board] ?: d.board,
             pieces = p[Keys.pieces] ?: d.pieces,
+            pieceColors = p[Keys.pieceColors] ?: d.pieceColors,
         )
     }
 
@@ -116,6 +120,7 @@ class SettingsStore(private val context: Context) {
             p[Keys.splash] = s.splash
             p[Keys.board] = s.board
             p[Keys.pieces] = s.pieces
+            p[Keys.pieceColors] = s.pieceColors
         }
     }
 }

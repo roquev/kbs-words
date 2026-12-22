@@ -8,7 +8,10 @@ import org.junit.Test
 class ClockTest {
     @Test
     fun offersTheRequestedTimesPerMove() {
-        assertEquals(listOf("10 s", "15 s", "20 s", "30 s", "45 s", "1 min", "2 min"), Clock.PER_MOVE.map(Clock::perMoveLabel))
+        assertEquals(
+            listOf("2 s", "3 s", "5 s", "10 s", "15 s", "20 s", "30 s", "45 s", "1 min", "2 min"),
+            Clock.PER_MOVE.map(Clock::perMoveLabel),
+        )
     }
 
     @Test

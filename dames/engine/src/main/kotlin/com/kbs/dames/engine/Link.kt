@@ -30,6 +30,12 @@ sealed class LinkMessage {
 
     /** Le temps de l'expéditeur est écoulé. */
     data object Timeout : LinkMessage()
+
+    /**
+     * Pendule par coup : le temps de l'expéditeur est écoulé, la main passe à l'adversaire.
+     * [count] est le nombre de mains déjà passées dans la partie avant celle-ci.
+     */
+    data class Pass(val count: Int) : LinkMessage()
     data class DrawOffer(val ply: Int) : LinkMessage()
     data class DrawAnswer(val ply: Int, val accept: Boolean) : LinkMessage()
 
@@ -42,7 +48,7 @@ sealed class LinkMessage {
 }
 
 object LinkCodec {
-    const val VERSION = 1
+    const val VERSION = 2
 
     fun encode(message: LinkMessage): String = when (message) {
         is LinkMessage.Hello -> fields("HELLO", message.version, SaveCodec.clean(message.name))
@@ -53,6 +59,7 @@ object LinkCodec {
         is LinkMessage.Play -> fields("PLAY", message.ply, message.move, message.goldMs, message.blackMs)
         LinkMessage.Resign -> "RESIGN"
         LinkMessage.Timeout -> "TIMEOUT"
+        is LinkMessage.Pass -> fields("PASS", message.count)
         is LinkMessage.DrawOffer -> fields("DRAW?", message.ply)
         is LinkMessage.DrawAnswer -> fields("DRAW=", message.ply, if (message.accept) 1 else 0)
         LinkMessage.DrawDone -> "DRAW!"
@@ -72,6 +79,7 @@ object LinkCodec {
             "PLAY" -> LinkMessage.Play(f[1].toInt(), f[2], f[3].toLong(), f[4].toLong())
             "RESIGN" -> LinkMessage.Resign
             "TIMEOUT" -> LinkMessage.Timeout
+            "PASS" -> LinkMessage.Pass(f[1].toInt())
             "DRAW?" -> LinkMessage.DrawOffer(f[1].toInt())
             "DRAW=" -> LinkMessage.DrawAnswer(f[1].toInt(), f[2] == "1")
             "DRAW!" -> LinkMessage.DrawDone
@@ -171,6 +179,21 @@ class LinkMatch(val game: Game, val mine: Side) {
         return LinkMessage.Timeout
     }
 
+    /** Pendule par coup : mon temps est écoulé, l'adversaire joue à ma place. Null si la main reste à moi. */
+    fun passTurn(): LinkMessage? {
+        if (game.over || game.turn != mine) return null
+        val count = game.passes.size
+        if (!game.pass()) return null
+        clearOffers()
+        return LinkMessage.Pass(count)
+    }
+
+    private fun clearOffers() {
+        myOffer = -1
+        theirOffer = -1
+        awaitingDraw = false
+    }
+
     fun offerDraw(): LinkMessage? {
         if (game.over || myOffer >= 0 || theirOffer >= 0 || awaitingDraw) return null
         myOffer = game.moves.size
@@ -188,6 +211,9 @@ class LinkMatch(val game: Game, val mine: Side) {
     sealed class Outcome {
         /** Coup vérifié, à jouer sur la partie par l'appelant. */
         data class Moved(val move: Move, val goldMs: Long, val blackMs: Long) : Outcome()
+
+        /** L'adversaire a passé sa main : c'est à moi de jouer. */
+        data object Passed : Outcome()
 
         /** La partie vient de se terminer. */
         data object Ended : Outcome()
@@ -207,6 +233,7 @@ class LinkMatch(val game: Game, val mine: Side) {
         is LinkMessage.Play -> received(message)
         LinkMessage.Resign -> ending { game.resign(theirs) }
         LinkMessage.Timeout -> ending { game.timeout(theirs) }
+        is LinkMessage.Pass -> passed(message)
         is LinkMessage.DrawOffer -> if (game.over || message.ply != game.moves.size) {
             ignored
         } else {
@@ -231,6 +258,14 @@ class LinkMatch(val game: Game, val mine: Side) {
             ending { game.agreeDraw() }
         }
         else -> ignored
+    }
+
+    private fun passed(message: LinkMessage.Pass): Reaction {
+        if (game.over) return ignored
+        if (message.count != game.passes.size || game.turn != theirs) return Reaction(Outcome.OutOfStep)
+        if (!game.pass()) return Reaction(Outcome.OutOfStep)
+        clearOffers()
+        return Reaction(if (game.over) Outcome.Ended else Outcome.Passed)
     }
 
     private fun ending(end: () -> Unit): Reaction {

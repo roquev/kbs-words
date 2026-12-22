@@ -27,6 +27,7 @@ import com.kbs.dames.engine.Variant
 import com.kbs.dames.ui.AppViewModel
 import com.kbs.dames.ui.components.BOARD_FRAME
 import com.kbs.dames.ui.components.BOARD_LOOKS
+import com.kbs.dames.ui.components.PIECE_COLORS
 import com.kbs.dames.ui.components.PIECE_LOOKS
 import com.kbs.dames.ui.components.Page
 import com.kbs.dames.ui.components.SectionTitle
@@ -34,6 +35,7 @@ import com.kbs.dames.ui.components.boardImage
 import com.kbs.dames.ui.components.boardLook
 import com.kbs.dames.ui.components.drawPiece
 import com.kbs.dames.ui.components.pieceArt
+import com.kbs.dames.ui.components.pieceColors
 import com.kbs.dames.ui.components.pieceLook
 import com.kbs.dames.ui.theme.LocalPalette
 import kotlin.math.roundToInt
@@ -72,7 +74,7 @@ fun LooksScreen(app: AppViewModel) {
     Page("Plateaux et pions", app::back) {
         Preview(s.board, s.pieces, squares, Modifier.fillMaxWidth())
         Text(
-            "${boardLook(s.board).label} · ${pieceLook(s.pieces).label}",
+            "${boardLook(s.board).label} · ${pieceLook(s.pieces).label} · ${pieceColors(s.pieceColors).label}",
             color = p.champagne, style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
@@ -100,6 +102,31 @@ fun LooksScreen(app: AppViewModel) {
                 }
             }
         }
+
+        SectionTitle("Couleurs des pions")
+        for (look in PIECE_COLORS) {
+            val chosen = look.id == pieceColors(s.pieceColors).id
+            val art = pieceArt(s.pieces, look.id)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .border(if (chosen) 2.dp else 1.dp, p.primary.copy(alpha = if (chosen) 1f else 0.3f), shape)
+                    .clickable { app.update { it.copy(pieceColors = look.id) } }
+                    .padding(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.size(52.dp)) { drawPiece(art, Piece.GOLD_MAN, center, size.width * 0.44f, 1f) }
+                Canvas(Modifier.size(52.dp)) { drawPiece(art, Piece.BLACK_MAN, center, size.width * 0.44f, 1f) }
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(look.label, color = p.champagne, style = MaterialTheme.typography.titleMedium)
+                    Text(if (chosen) "✓ Choisi" else look.detail, color = p.muted, style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+        Text(
+            "Les deux camps s'appellent toujours « Or » et « Noir » dans les textes du jeu, quelle que soit la couleur des pions.",
+            color = p.muted, style = MaterialTheme.typography.bodyMedium,
+        )
 
         SectionTitle("Plateaux")
         for (row in BOARD_LOOKS.chunked(2)) {

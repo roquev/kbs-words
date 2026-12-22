@@ -16,19 +16,27 @@ data class Level(
     val eval: Int,
     /** Prolonge la recherche tant qu'une prise est obligatoire. */
     val quiescence: Boolean,
+    /**
+     * Réflexion maximale quand l'IA joue une partie, pendule ou non : plus courte que [millis], qui reste
+     * la limite des conseils et des analyses, où la qualité compte plus que la rapidité.
+     */
+    val play: Long = millis,
 ) {
+    /** Ce niveau tel qu'il joue une partie : réflexion plafonnée à [play]. */
+    fun forPlay(): Level = if (play >= millis) this else copy(millis = play)
+
     companion object {
         val ALL: List<Level> = listOf(
-            Level(1, "Débutant", "Ne voit que le coup qu'il joue.", 1, 800, 0, false),
-            Level(2, "Facile", "Regarde la réponse adverse.", 2, 800, 1, false),
-            Level(3, "Apprenti", "Suit les prises jusqu'au bout.", 2, 800, 1, true),
-            Level(4, "Intermédiaire", "Calcule quatre demi-coups.", 4, 800, 2, true),
-            Level(5, "Confirmé", "Jusqu'à six demi-coups, une demi-seconde au plus.", 6, 500, 2, true),
-            Level(6, "Avancé", "Jusqu'à huit demi-coups, une seconde au plus.", 8, 1_000, 3, true),
-            Level(7, "Expert", "Jusqu'à dix demi-coups, une seconde et demie au plus.", 10, 1_500, 3, true),
-            Level(8, "Maître", "Réfléchit environ trois secondes.", 40, 3_000, 3, true),
-            Level(9, "Grand Maître", "Réfléchit environ cinq secondes.", 40, 5_000, 3, true),
-            Level(10, "Légende KBS", "Réfléchit environ neuf secondes.", 40, 9_000, 3, true),
+            Level(1, "Débutant", "Ne voit que le coup qu'il joue.", 1, 800, 0, false, 300),
+            Level(2, "Facile", "Regarde la réponse adverse.", 2, 800, 1, false, 300),
+            Level(3, "Apprenti", "Suit les prises jusqu'au bout.", 2, 800, 1, true, 300),
+            Level(4, "Intermédiaire", "Calcule quatre demi-coups.", 4, 800, 2, true, 500),
+            Level(5, "Confirmé", "Jusqu'à six demi-coups, une demi-seconde au plus.", 6, 500, 2, true, 400),
+            Level(6, "Avancé", "Jusqu'à huit demi-coups, une demi-seconde au plus.", 8, 1_000, 3, true, 500),
+            Level(7, "Expert", "Jusqu'à dix demi-coups, une seconde au plus.", 10, 1_500, 3, true, 800),
+            Level(8, "Maître", "Joue en une seconde environ.", 40, 3_000, 3, true, 1_000),
+            Level(9, "Grand Maître", "Joue en une seconde et demie environ.", 40, 5_000, 3, true, 1_500),
+            Level(10, "Légende KBS", "Joue en deux secondes et demie environ.", 40, 9_000, 3, true, 2_500),
         )
 
         fun of(number: Int): Level = ALL[number.coerceIn(1, ALL.size) - 1]
