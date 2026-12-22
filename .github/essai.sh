@@ -16,17 +16,16 @@ adb exec-out screencap -p > e1.png
 adb shell am start -W -a android.intent.action.SENDTO -d "smsto:0700000001?body=Bien%20recu"
 sleep 7
 adb exec-out screencap -p > e2.png
-# bouton Envoyer : en bas à droite, au-dessus de la barre de navigation
-adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb shell cat /sdcard/u.xml > u.xml
-B=$(grep -oE 'text="Envoyer"[^>]*bounds="[^"]*"|content-desc="Envoyer"[^>]*bounds="[^"]*"' u.xml | head -1 | grep -oE '[0-9]+' | tail -4 | xargs)
-echo "BOUTON $B"
-if [ -n "$B" ]; then set -- $B; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)); fi
-sleep 12
+# bouton Envoyer (écran 1080 x 2340), puis 5 s d'annulation possible
+adb shell input tap 996 2112
+sleep 2; adb exec-out screencap -p > e4.png
+sleep 14
 adb exec-out screencap -p > e3.png
 echo "=== SMS"; adb shell content query --uri content://sms --projection address:body:type:read
-echo "=== PLANTAGES"; adb logcat -d -b all | grep -E "KBS +:|FATAL|E AndroidRuntime|chromium|libc +:|F DEBUG|cr_|am_(crash|kill|proc_died)|Process ci.kbs|Killing.*kbs|has died|lowmemory" | grep -vE "gms|vending" | cut -c1-260 | tail -90
+echo "=== FERMETURES"; adb shell dumpsys activity exit-info $P
+echo "=== JOURNAL"; adb logcat -d -b all | grep -iE "kbs|FATAL|tombstone|Fatal signal|installd.*webview|PACKAGE_(REPLACED|CHANGED).*webview" | grep -vE "am_pss|KBS-Messages.apk" | cut -c1-240 | tail -120
 set +x
-for i in 1 2 3; do convert e$i.png -resize 360x -quality 60 e$i.jpg; echo "IMG$i $(base64 -w0 e$i.jpg)"; done
+for i in 1 2 3 4; do convert e$i.png -resize 360x -quality 60 e$i.jpg; echo "IMG$i $(base64 -w0 e$i.jpg)"; done
 adb shell pidof $P >/dev/null || { echo "L'application ne tourne plus"; exit 1; }
 adb logcat -d | grep -A3 "FATAL EXCEPTION" | grep -q "$P" && exit 1
 exit 0
