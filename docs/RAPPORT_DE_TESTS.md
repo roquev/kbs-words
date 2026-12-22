@@ -1,7 +1,80 @@
 # Rapport de tests
 
-État au 16 décembre 2026. Version publiée : `v1.3.0-provisoire.3`, application 1.3.0
-(construction GitHub 49916969882, commit c5abc21).
+État au 22 décembre 2026. Version publiée : `v1.7.0-essai.28`, application 1.7.0
+(construction GitHub 51007210147, commit a4e14c6).
+
+## Version 1.7.0 : temps par tour courts, deux Grands Maîtres à regarder, IA plus rapide, six coloris de lettres
+
+Ce qui a été ajouté (équivalent des nouveautés de KBS DAMES 1.4.0, sans le bouton « arrière », non demandé) :
+temps par tour de 2, 3 et 5 s (et 10, 20, 30 s), annonce « Temps écoulé : X passe son tour » (le tour passait
+déjà à l'adversaire sans perte de la partie : seule l'annonce est nouvelle), mode « Regarder deux Grands
+Maîtres » (niveaux 8 à 10, pause, allure lente/normale/rapide, « Pourquoi ? », revoir la partie avec les
+chevalets), IA qui joue plus vite, six coloris de lettres (Rubis, Saphir, Améthyste, Argent, Acajou, Corail).
+
+### Réussi (exécuté)
+
+- Moteur sur ordinateur : 53 tests réussis sur 53 (`tools/run_engine_tests.sh`).
+- Construction GitHub : l'application compile, `lintRelease` réussi, signature identique à celle des versions
+  précédentes (certificat 53a78b68…ab706f), seules permissions demandées : Bluetooth (BLUETOOTH jusqu'à
+  Android 11, BLUETOOTH_CONNECT), pas d'accès Internet. Les 6 nouveaux coloris sont dans l'APK.
+- Parcours sur téléphones virtuels (`tools/smoke_test.py`), APK publié, construction 51007210147 :
+
+| Émulateur | Captures | Problèmes |
+|---|---|---|
+| Android 7 (API 24) | 68 | 0 |
+| Android 9 (API 28) | 68 | 0 |
+| Android 11 (API 30) | 69 | 0 |
+| Android 15 (API 35) | 68 | 0 (au 2e essai, voir plus bas) |
+
+  Nouveaux pas du parcours, réussis : coloris Rubis et Argent appliqués ; partie avec 2 s par tour (le
+  tour est passé, l'annonce s'affiche, la partie continue) ; partie « Regarder deux Grands Maîtres » (au
+  moins 3 coups vus, pause : les scores ne bougent plus, « Pourquoi ? » explique le dernier coup, reprise,
+  allure rapide, fin de partie, « Revoir la partie » avec le chevalet de chaque tour).
+- Captures relues à l'œil (Android 11) : partie à 2 s par tour (compte à rebours en secondes, annonce du
+  temps écoulé), écran des deux Grands Maîtres (scores, dernier coup, chevalet, Pause / Pourquoi ? / Allure).
+
+### Ce qui n'a pas marché du premier coup (à connaître)
+
+- 1re construction de la branche : erreur de compilation (paramètre facultatif placé après la fonction de
+  rappel) ; corrigée.
+- 2e construction : 3 émulateurs sur 4 avec 1 ou 2 problèmes, tous des défauts du test et non de
+  l'application : la relecture cherchait le chevalet à l'étape « Début de partie » ; le test regardait
+  l'écran pendant que l'IA réfléchissait et ratait l'annonce « Temps écoulé ». Les deux ont été corrigés
+  (le test, et l'écran qui garde l'annonce visible pendant la réflexion de l'IA).
+- Android 15 : le téléphone virtuel s'est figé à l'étape du dictionnaire (quand le clavier s'ouvre) à 3
+  reprises sur 4 (2 constructions de la branche, puis la construction principale 1re tentative) ; il a
+  réussi la 4e fois, relancé seul, avec les mêmes fichiers. Le journal ne montre ni plantage ni « ANR » de
+  l'application : l'émulateur lui-même s'arrête de répondre. C'est le même défaut que sur 1.3.0 et 1.6.0
+  (voir plus bas). Il n'a pas été corrigé : on ne sait pas s'il touche aussi de vrais téléphones Android 15.
+
+### Vitesse de l'IA : mesures réelles (simulateur de parties du moteur, ordinateur)
+
+Budgets de réflexion pour jouer (anciens → nouveaux) : niveau 8 : 1,2 s → 0,5 s ; niveau 9 : 2,2 s → 0,8 s ;
+niveau 10 : 3,8 s → 1,3 s. La pause avant chaque coup de l'IA passe de 0,9 s à 0,5 s. Les indices et
+l'analyse (Génie) gardent leur budget d'origine. Chaque série : mêmes tirages joués deux fois, couleurs
+échangées, français.
+
+| Essai | Parties | Rapide gagne | Points moyens (rapide / ancien) | Temps par coup (rapide / ancien) |
+|---|---|---|---|---|
+| Niveau 9, ordinateur normal | 30 | 46,7 % | 422 / 418 | 291 ms / 301 ms |
+| Niveau 9, téléphone simulé 4× plus lent | 30 | 53,3 % | 431 / 416 | 712 ms / 1 201 ms |
+| Niveau 10, téléphone simulé 4× plus lent | 16 | 37,5 % | 417 / 457 | 1 209 ms / 3 323 ms |
+| Niveau 8, téléphone simulé 4× plus lent | 20 | 37,5 % | 408 / 423 | 255 ms / 288 ms |
+
+Lecture honnête : le gain de vitesse est net au niveau 10, moyen au niveau 9, faible au niveau 8. Au niveau 9
+aucune perte de force n'a été mesurée ; aux niveaux 8 et 10 l'IA rapide semble un peu plus faible (environ
+40 points de moins par partie au niveau 10), mais avec si peu de parties la mesure n'est pas concluante.
+Sur un ordinateur rapide, les budgets ne limitent presque jamais le calcul : aucune différence. La partie
+« génération des coups » n'est pas bornée par le budget et fixe le pire cas. Aucune mesure sur un vrai
+téléphone. Le « téléphone 4× plus lent » est une simulation (horloge ralentie), pas un appareil.
+
+### Non exécuté
+
+- Essai sur un vrai téléphone ; Bluetooth entre deux appareils avec les nouveaux temps courts (le protocole
+  n'a pas changé, donc une 1.6.0 et une 1.7.0 restent compatibles, mais ce n'a pas été essayé à deux).
+- Un temps de 2 s est pratiquement injouable pour un humain au Scrabble (il sert surtout à tester).
+- Android 8, 10, 12, 13, 14 et 16.
+
 
 ## Version 1.3.0 : vocabulaire français élargi et « Mes mots »
 
