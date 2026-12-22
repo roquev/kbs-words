@@ -49,7 +49,7 @@ fun LanguageChips(selected: Language, onSelect: (Language) -> Unit) {
 }
 
 @Composable
-fun LevelChips(level: Int, onSelect: (Int) -> Unit, from: Int = 1) {
+fun LevelChips(level: Int, from: Int = 1, onSelect: (Int) -> Unit) {
     val palette = LocalPalette.current
     ChipRow {
         for (a in AiLevel.ALL.filter { it.number >= from }) Chip("${a.number}. ${a.title}", a.number == level, { onSelect(a.number) })
@@ -138,7 +138,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
                 )
             }
             SectionTitle("Niveau des deux ordinateurs")
-            LevelChips(masters, { masters = it }, from = 8)
+            LevelChips(masters, from = 8) { masters = it }
         }
         if (mode == "DUEL" || mode == "MULTI") {
             if (mode == "MULTI") {
