@@ -1,6 +1,59 @@
-# Rapport de tests — KBS DAMES 1.1.0
+# Rapport de tests — KBS DAMES 1.4.0
 
-État au 16 décembre 2026. Seuls les essais réellement exécutés figurent ici.
+État au 22 décembre 2026. Seuls les essais réellement exécutés figurent ici. Les parties « version 1.4.0 »
+décrivent ce qui a changé ; le reste du rapport (moteur, force de l'IA, parcours général) date de la version 1.2.0
+et n'a pas été remesuré, sauf mention contraire.
+
+## Version 1.4.0 — ce qui a été exécuté
+
+### Moteur de jeu (sur ordinateur)
+- 65 tests automatisés sur 65 réussis, dont 11 nouveaux (`PassTest`) : temps par coup de 2, 3 et 5 s proposés ;
+  la main passe à l'adversaire sans fin de partie ; sauvegarde et relecture d'une partie avec des mains passées
+  (3 variantes × 20 parties tirées au sort) ; six temps écoulés de suite donnent une partie nulle ; une passe est
+  refusée si l'adversaire n'aurait aucun coup ; retour en arrière identique à la position d'origine à chaque coup
+  (3 variantes) ; passe transmise par Bluetooth (message vérifié, refusé si rejoué ou hors de son tour) ; réflexion de
+  l'IA en partie plafonnée, réflexion des conseils inchangée.
+- Les mêmes 65 tests ont été rejoués par GitHub Actions (`gradle :engine:test`) avant la construction de l'APK.
+
+### Vitesse et force de l'IA (mesures sur ordinateur, dames internationales)
+Réflexion en partie plafonnée : niveau 8 à 1 s, niveau 9 à 1,5 s (avant : 5 s), niveau 10 à 2,5 s (avant : 9 s), niveau 7 à
+0,8 s, niveau 6 à 0,5 s, niveau 5 à 0,4 s, niveaux 1 à 4 de 0,3 à 0,5 s. Elle ne dépend plus du temps par coup choisi
+(avec 1 ou 2 minutes par coup, l'IA joue aussi vite). Pause minimale avant d'afficher un coup : 0,4 s (avant : 0,65 s).
+Ce que cela coûte, mesuré :
+
+| Mesure | Ancien réglage | Nouveau réglage |
+|---|---|---|
+| Niveau 9, profondeur de calcul moyenne (12 positions de milieu de partie) | 10,1 | 9,3 |
+| Niveau 9, temps moyen par coup (mêmes positions) | 4 679 ms | 1 364 ms |
+| Niveau 9, même coup choisi dans les deux réglages | — | 10 positions sur 12 |
+| Niveau 10, profondeur moyenne (8 positions) | 10,1 | 9,3 |
+| Niveau 10, temps moyen par coup (mêmes positions) | 8 626 ms | 2 381 ms |
+| Niveau 10, même coup choisi dans les deux réglages | — | 6 positions sur 8 |
+
+Parties niveau 9 rapide (1,5 s) contre niveau 9 ancien (5 s), 4 ouvertures tirées au sort, couleurs échangées :
+8 parties, 1 victoire, 4 nulles, 3 défaites du joueur rapide, soit 37,5 %. **Ce n'est pas assez de parties pour conclure**,
+mais tout va dans le même sens : l'IA rapide calcule un peu moins loin et est probablement un peu moins forte que
+l'ancienne. C'est le prix demandé de la rapidité ; les « Conseils » et l'analyse gardent leur réflexion complète.
+
+### Application Android
+RESULTATS_EMULATEURS
+
+### Ce qui a été vérifié à l'œil sur les captures des émulateurs
+Écran « Plateaux et pions » avec les nouvelles couleurs, bouton « Arrière » et message après un retour, partie des
+deux Grands Maîtres en pause avec l'explication d'un coup (profondeur et évaluation calculées).
+
+### Non exécuté en 1.4.0
+- Aucun essai sur un vrai téléphone. Le Bluetooth de la version 1.4.0 (message de main passée) n'a été testé qu'en
+  simulation sur ordinateur (tubes entre deux joueurs) : pas sur deux téléphones, pas sur deux émulateurs. Les
+  deux téléphones doivent avoir la même version (la liaison passe en version 2 et refuse l'ancienne).
+- Pendule sur Bluetooth avec 2 ou 3 s par coup : le temps de transmission compte ; non mesuré.
+- Force relative des deux Grands Maîtres : ils ont la même force, les parties finissent souvent par une nulle.
+
+---
+
+# Rapport de tests — version 1.2.0 (état au 16 décembre 2026)
+
+Seuls les essais réellement exécutés figurent ici.
 
 ## Moteur de jeu
 - 47 tests automatisés sur 47 réussis (dont la pendule : durées proposées, temps de réflexion de l'IA).

@@ -129,6 +129,19 @@ def expect(text, step, scrolls=4):
     return False
 
 
+def expect_at_top(text, step, tries=3):
+    """Comme expect, mais remonte la page entre deux essais (un balayage peut être mal transmis)."""
+    for attempt in range(tries):
+        if any(text.lower() in t.lower() for t in visible()):
+            print(f"OK : {step} — « {text} »")
+            return True
+        top()
+        time.sleep(1)
+    failures.append(f"{step} : « {text} » introuvable")
+    print(f"ÉCHEC : {step} — « {text} » introuvable\n  {layout()}")
+    return False
+
+
 def watch_for(text, seconds):
     """Vrai si le texte apparaît à un moment quelconque pendant [seconds] secondes (message éphémère)."""
     end = time.time() + seconds
@@ -220,13 +233,13 @@ def looks():
             continue
         top()
         time.sleep(1.5)
-        expect(f"{board} · {pieces}", "choix retenu", 0)
+        expect_at_top(f"{board} · {pieces}", "choix retenu")
         shot("plateau_" + board.split()[0].lower())
     top()
     if tap("Ivoire & Rubis", scrolls=8):
         top()
         time.sleep(1.5)
-        expect("· Ivoire & Rubis", "coloris des pions retenu", 0)
+        expect_at_top("· Ivoire & Rubis", "coloris des pions retenu")
         shot("coloris_ivoire_rubis")
     launch()
     top()
