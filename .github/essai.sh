@@ -24,7 +24,7 @@ if [ -n "$B" ]; then set -- $B; adb shell input tap $((($1+$3)/2)) $((($2+$4)/2)
 sleep 12
 adb exec-out screencap -p > e3.png
 echo "=== SMS"; adb shell content query --uri content://sms --projection address:body:type:read
-echo "=== PLANTAGES"; adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime|chromium.*(Error|ERROR)" | head -40
+echo "=== PLANTAGES"; adb logcat -d -b all | grep -E "FATAL|E AndroidRuntime|chromium|libc +:|F DEBUG|cr_|am_(crash|kill|proc_died)|Process ci.kbs|Killing.*kbs|has died|lowmemory" | grep -vE "gms|vending" | cut -c1-260 | tail -90
 set +x
 for i in 1 2 3; do convert e$i.png -resize 360x -quality 60 e$i.jpg; echo "IMG$i $(base64 -w0 e$i.jpg)"; done
 adb shell pidof $P >/dev/null || { echo "L'application ne tourne plus"; exit 1; }
