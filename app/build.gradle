@@ -1,0 +1,20 @@
+plugins { id "com.android.application" }
+
+android {
+    namespace "ci.kbs.messages"
+    compileSdk 34
+    defaultConfig {
+        applicationId "ci.kbs.messages"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+    }
+    // La clé vient de l'environnement de fabrication : elle n'est jamais enregistrée ici.
+    signingConfigs {
+        kbs { storeFile file(System.getenv("KBS_KEY") ?: "absente.jks"); storePassword System.getenv("KBS_PASS"); keyAlias "kbs"; keyPassword System.getenv("KBS_PASS") }
+    }
+    buildTypes { release { signingConfig signingConfigs.kbs; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false; abortOnError false }
+}

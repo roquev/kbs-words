@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">KBS Messages</string>
+    <color name="velours">#4A1029</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">@color/velours</item>
+        <item name="android:colorAccent">@color/velours</item>
+        <item name="android:statusBarColor">@color/velours</item>
+        <item name="android:windowBackground">@color/velours</item>
+    </style>
+</resources>
