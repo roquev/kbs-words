@@ -36,7 +36,35 @@ mais tout va dans le même sens : l'IA rapide calcule un peu moins loin et est p
 l'ancienne. C'est le prix demandé de la rapidité ; les « Conseils » et l'analyse gardent leur réflexion complète.
 
 ### Application Android
-RESULTATS_EMULATEURS
+Compilation, tests du moteur (65 réussis en local), analyse statique `lintRelease`, APK et AAB signés : réussis sur
+GitHub Actions. Permissions de l'APK : `BLUETOOTH` (Android 11 et moins) et `BLUETOOTH_CONNECT` seulement, pas d'accès
+réseau. Certificat de signature : essai partagé avec KBS WORDS (SHA-256 commençant par `53a78b683ab1b177`).
+
+Parcours automatique (`tools/smoke_test.py`) sur émulateurs, application en mode avion, **construction finale
+(commit 54d8498)** :
+
+| Android | API | Captures | Problèmes |
+|---|---|---|---|
+| 7.0 | 24 | 36 | 0 |
+| 9 | 28 | 36 | 0 |
+| 11 | 30 | 37 | 0 |
+| 15 | 35 | 40 | 0 |
+
+Le parcours couvre notamment : retour en arrière contre l'IA (6 → 4 coups), rejouer autrement, retour jusqu'au premier
+coup, partie des deux Grands Maîtres (coups joués seuls, pause, explication, « Arrière » en pause), temps par coup de
+10 s et de 2 s (la main passe, la partie continue, aucune victoire au temps), niveau 10 contre l'IA dans le temps
+imparti, choix du coloris « Ivoire & Rubis ».
+
+**Échecs d'essai avant cette construction (honnêtement relevés)** — aucun n'était un défaut de l'application :
+- API 35 : le lanceur de l'émulateur (« Pixel Launcher ») ne répondait pas, l'application n'a jamais été ouverte.
+- API 28 : le test attendait un bouton « Pause » alors que l'allure « Rapide » avait déjà terminé toute la partie
+  (146 demi-coups) ; test corrigé (allure normale).
+- API 24 : le titre du choix d'aspect n'était pas encore visible parce que la page n'était pas remontée ; test
+  corrigé (`expect_at_top`).
+- API 30 : le test exigeait le texte « Calcul : profondeur » alors que le dernier coup était un coup forcé (un seul
+  coup légal). L'application affichait correctement « C'était le seul coup autorisé » ; test corrigé pour accepter
+  cette explication.
+Ces corrections ne touchent que les tests ; le code de l'application n'a pas changé entre ces essais.
 
 ### Ce qui a été vérifié à l'œil sur les captures des émulateurs
 Écran « Plateaux et pions » avec les nouvelles couleurs, bouton « Arrière » et message après un retour, partie des
