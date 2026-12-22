@@ -127,8 +127,14 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
     val preview = vm.preview()
     // Partie Bluetooth : le retour ne quitte jamais sans confirmation, l'autre téléphone attend.
     BackHandler(enabled = vm.linked) { dialog = Dialog.LEAVE }
+    // Deux ordinateurs à regarder : quitter arrête la partie, sinon elle continuerait à jouer en coulisses.
+    fun leaveSpectate() {
+        vm.stopSpectate()
+        app.home()
+    }
+    BackHandler(enabled = vm.spectating) { leaveSpectate() }
     fun leave() {
-        if (vm.linked) dialog = Dialog.LEAVE else app.home()
+        if (vm.linked) dialog = Dialog.LEAVE else if (vm.spectating) leaveSpectate() else app.home()
     }
     // La proposition du Génie se montre sur le plateau tel qu'il était avant le mot du joueur.
     val coach = vm.coach
@@ -212,6 +218,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             vm.message.isNotEmpty() -> vm.message
             vm.linked && vm.link.awaiting -> "Envoi à ${vm.link.peerName}…"
             vm.linked && !game.isOver && game.current != vm.seat -> "${game.currentPlayer.name} réfléchit…"
+            vm.spectating && vm.paused -> "En pause. « Pourquoi ? » explique le dernier coup."
+            vm.spectating && vm.thinking && vm.lastEvent.isNotEmpty() -> "${vm.lastEvent}\n${game.currentPlayer.name} réfléchit…"
             vm.thinking -> "${game.currentPlayer.name} réfléchit…"
             placer.selected != null -> "Touchez une case, ou une autre lettre pour échanger."
             preview != null && preview.words.isNotEmpty() -> {
@@ -313,8 +321,31 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
     }
 
+    val spectate: @Composable () -> Unit = {
+        RackView(placer, language, vm.viewport, true, settings.letterScale, onSound = {})
+        Spacer(Modifier.height(6.dp))
+        val spacing = Arrangement.spacedBy(6.dp)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+            GoldButton(if (vm.paused) "Reprendre" else "Pause", { vm.togglePause(); tap() }, Modifier.weight(1.2f))
+            FrameButton("Pourquoi ?", { vm.moveReview = vm.aiExplanation }, Modifier.weight(1f), vm.aiExplanation != null)
+            FrameButton("Plus", { dialog = Dialog.MORE }, Modifier.weight(0.8f))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("Allure", color = palette.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = spacing) {
+            for ((i, label) in listOf("Lent", "Normal", "Rapide").withIndex()) {
+                if (vm.pace == i) {
+                    GoldButton(label, { vm.choosePace(i) }, Modifier.weight(1f))
+                } else {
+                    FrameButton(label, { vm.choosePace(i); tap() }, Modifier.weight(1f))
+                }
+            }
+        }
+    }
+
     val bottom: @Composable () -> Unit = {
         when {
+            vm.spectating && feat == null -> spectate()
             feat != null -> celebration()
             vm.coaching -> advice()
             vm.linked && !game.isOver && vm.link.state != LinkState.CONNECTED -> LinkBreak(vm) { dialog = Dialog.LEAVE }
@@ -322,7 +353,11 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         }
     }
 
-    val timer = if (vm.timed && (!vm.linked || vm.canAct)) String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60) else ""
+    val timer = when {
+        !vm.timed || (vm.linked && !vm.canAct) -> ""
+        vm.remaining < 60 -> "${vm.remaining} s"
+        else -> String.format("%d:%02d", vm.remaining / 60, vm.remaining % 60)
+    }
 
     Box(Modifier.fillMaxSize().background(palette.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -429,10 +464,12 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                     FrameButton("Règles", { dialog = Dialog.NONE; app.go(Screen.Rules) }, wide)
                     if (vm.linked) {
                         FrameButton("Quitter la partie", { dialog = Dialog.LEAVE }, wide)
+                    } else if (vm.spectating) {
+                        FrameButton("Quitter la partie des deux Grands Maîtres", { dialog = Dialog.NONE; leaveSpectate() }, wide)
                     } else {
                         FrameButton("Quitter (partie sauvegardée)", { dialog = Dialog.NONE; app.home() }, wide)
                     }
-                    FrameButton("Abandonner", { dialog = Dialog.RESIGN }, wide, vm.canAct)
+                    if (!vm.spectating) FrameButton("Abandonner", { dialog = Dialog.RESIGN }, wide, vm.canAct)
                 }
             },
             confirmButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Fermer") } },
@@ -445,7 +482,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
                 text = {
                     val lines = (0 until language.size).filter { viewer.unseen[it] > 0 }
                         .joinToString("   ") { "${language.symbol(it)} ${viewer.unseen[it]}" }
-                    Text("$lines\nJokers : ${viewer.unseen[31]}\n\nCes lettres sont dans le sac (${viewer.bagSize}) ou chez vos adversaires.")
+                    val where = if (vm.spectating) "sur le chevalet de l'autre ordinateur" else "chez vos adversaires"
+                    Text("$lines\nJokers : ${viewer.unseen[31]}\n\nCes lettres sont dans le sac (${viewer.bagSize}) ou $where.")
                 },
                 confirmButton = { TextButton(onClick = { dialog = Dialog.NONE }) { Text("Fermer") } },
             )

@@ -43,6 +43,28 @@ class Repository(val database: KbsDatabase) {
         val now = System.currentTimeMillis()
         val winners = game.winners()
         val encoded = SaveCodec.encode(game)
+        if (mode == "SPECTATE") {
+            // Deux ordinateurs : gardée sous le profil 0, qu'aucune statistique ni aucun trophée ne lit, pour la revoir.
+            val id = dao.saveRecord(
+                RecordEntity(
+                    profileId = 0,
+                    language = game.language.code,
+                    mode = mode,
+                    aiLevel = game.players.maxOf { it.aiLevel },
+                    score = game.players.maxOf { it.score },
+                    opponentBest = game.players.minOf { it.score },
+                    won = false,
+                    draw = false,
+                    words = "",
+                    bingos = 0,
+                    bestMoveScore = game.history.maxOfOrNull { it.score } ?: 0,
+                    opponents = game.players.joinToString(", ") { it.name },
+                    endedAt = now,
+                    game = encoded,
+                ),
+            )
+            return id to emptyList()
+        }
         val unlocked = ArrayList<Trophy>()
         var firstRecord = 0L
         for ((index, player) in game.players.withIndex()) {

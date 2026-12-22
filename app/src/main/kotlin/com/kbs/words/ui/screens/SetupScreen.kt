@@ -30,6 +30,7 @@ import com.kbs.words.ui.components.Panel
 import com.kbs.words.ui.components.SectionTitle
 import com.kbs.words.ui.game.GameViewModel
 import com.kbs.words.ui.game.MatchSetup
+import com.kbs.words.ui.game.SPECTATE_MODE
 import com.kbs.words.ui.theme.LocalPalette
 
 @Composable
@@ -48,15 +49,21 @@ fun LanguageChips(selected: Language, onSelect: (Language) -> Unit) {
 }
 
 @Composable
-fun LevelChips(level: Int, onSelect: (Int) -> Unit) {
+fun LevelChips(level: Int, onSelect: (Int) -> Unit, from: Int = 1) {
     val palette = LocalPalette.current
     ChipRow {
-        for (a in AiLevel.ALL) Chip("${a.number}. ${a.title}", a.number == level, { onSelect(a.number) })
+        for (a in AiLevel.ALL.filter { it.number >= from }) Chip("${a.number}. ${a.title}", a.number == level, { onSelect(a.number) })
     }
     Text(AiLevel.of(level).description, color = palette.muted, style = MaterialTheme.typography.bodyMedium)
 }
 
-val TURN_CHOICES = listOf(0 to "Sans chrono", 60 to "1 min", 120 to "2 min", 180 to "3 min", 300 to "5 min")
+val TURN_CHOICES = listOf(
+    0 to "Sans chrono", 2 to "2 s", 3 to "3 s", 5 to "5 s", 10 to "10 s", 20 to "20 s", 30 to "30 s",
+    60 to "1 min", 120 to "2 min", 180 to "3 min", 300 to "5 min",
+)
+
+/** Ce qui se passe quand le temps par tour s'écoule : jamais une défaite. */
+const val TURN_RULE = "Quand le temps par tour s'écoule, le tour est passé et la main va à l'adversaire : la partie continue."
 
 /** Participant en préparation : profil, invité (nom libre) ou ordinateur. */
 data class Seat(val profileId: Long = 0, val name: String = "", val aiLevel: Int = 0)
@@ -96,7 +103,9 @@ fun Seat.player(index: Int): PlayerState = when {
 fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
     var language by remember { mutableStateOf(Language.of(app.settings.language)) }
     var level by remember { mutableIntStateOf(app.settings.aiLevel) }
-    var seconds by remember { mutableIntStateOf(if (mode == "TRAINING") 0 else app.settings.turnSeconds) }
+    var seconds by remember { mutableIntStateOf(if (mode == "TRAINING" || mode == SPECTATE_MODE) 0 else app.settings.turnSeconds) }
+    // Deux ordinateurs à regarder : Grand Maître par défaut, jamais en dessous du niveau Maître.
+    var masters by remember { mutableIntStateOf(9) }
     val active = app.profile
     val seats = remember {
         mutableStateListOf(
@@ -108,6 +117,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
         "SOLO" -> "Solo contre l'IA"
         "DUEL" -> "Duel sur cet appareil"
         "MULTI" -> "Multijoueur local"
+        SPECTATE_MODE -> "Deux Grands Maîtres"
         else -> "Entraînement au plateau"
     }
 
@@ -118,6 +128,17 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
         if (mode == "SOLO") {
             SectionTitle("Niveau de l'IA")
             LevelChips(level) { level = it }
+        }
+        if (mode == SPECTATE_MODE) {
+            Panel {
+                Text(
+                    "Deux ordinateurs jouent l'un contre l'autre : vous regardez et vous apprenez. Vous voyez le chevalet de celui qui va jouer, " +
+                        "vous pouvez mettre la partie en pause, régler l'allure et demander pourquoi un coup a été choisi. " +
+                        "Cette partie ne compte pas dans vos statistiques.",
+                )
+            }
+            SectionTitle("Niveau des deux ordinateurs")
+            LevelChips(masters, { masters = it }, from = 8)
         }
         if (mode == "DUEL" || mode == "MULTI") {
             if (mode == "MULTI") {
@@ -142,11 +163,12 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
             Panel { Text("Jouez seul, sans adversaire : essayez des placements, demandez des indices au Génie KBS et analysez vos coups.") }
         }
 
-        if (mode != "TRAINING") {
+        if (mode != "TRAINING" && mode != SPECTATE_MODE) {
             SectionTitle("Temps par tour")
             ChipRow {
                 for ((value, label) in TURN_CHOICES) Chip(label, seconds == value, { seconds = value })
             }
+            if (seconds > 0) Text(TURN_RULE, color = LocalPalette.current.muted, style = MaterialTheme.typography.bodyMedium)
         }
 
         GoldButton(
@@ -158,9 +180,13 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
                         PlayerState("IA ${AiLevel.of(level).title}", level),
                     )
                     "TRAINING" -> listOf(PlayerState(active?.name ?: "Joueur", profileId = active?.id ?: 0))
+                    SPECTATE_MODE -> listOf(
+                        PlayerState("${AiLevel.of(masters).title} A", masters),
+                        PlayerState("${AiLevel.of(masters).title} B", masters),
+                    )
                     else -> seats.mapIndexed { i, s -> s.player(i) }
                 }
-                app.update { it.copy(language = language.code, aiLevel = level) }
+                if (mode == SPECTATE_MODE) app.update { it.copy(language = language.code) } else app.update { it.copy(language = language.code, aiLevel = level) }
                 vm.start(MatchSetup(mode, language, players, seconds))
                 app.replace(Screen.Play)
             },

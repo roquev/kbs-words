@@ -91,6 +91,14 @@ class Feat(val player: String, val word: String, val score: Int, val sevenLetter
 
 const val FEAT_SCORE = 30
 
+const val SPECTATE_MODE = "SPECTATE"
+
+/** Pause visible entre deux coups de l'ordinateur en jeu normal (divisée par la vitesse des animations). */
+const val MOVE_PAUSE_MS = 500L
+
+/** Durée d'un coup à regarder, de la pose du précédent à la suivante : lente, normale, rapide. */
+val SPECTATE_PAUSE_MS = longArrayOf(5000, 3000, 900)
+
 private data class HumanMove(val board: Board, val rack: List<Int>, val score: Int)
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
@@ -170,6 +178,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     val timed: Boolean get() = turnSeconds > 0
 
+    /** Partie de deux ordinateurs que l'on regarde jouer. */
+    val spectating: Boolean get() = mode == SPECTATE_MODE
+
+    /** Spectateur : la partie attend ; le coup choisi n'est joué qu'à la reprise. */
+    var paused by mutableStateOf(false)
+        private set
+
+    /** Allure des deux ordinateurs : 0 lente, 1 normale, 2 rapide. Seule la pause entre deux coups change. */
+    var pace by mutableIntStateOf(1)
+        private set
+
+    /** Texte « Temps écoulé » gardé jusqu'au coup de l'adversaire, que son annonce aurait sinon effacé. */
+    private var timeoutNote = ""
+
     private val humans: List<Int>
         get() = game?.players?.indices?.filter { !game!!.players[it].isAi } ?: emptyList()
 
@@ -186,7 +208,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val rackVisible: Boolean
         get() {
             val g = game ?: return false
-            return !handoff && (humans.size == 1 || !g.currentPlayer.isAi)
+            return !handoff && (humans.size == 1 || !g.currentPlayer.isAi || spectating)
         }
 
     private val slot: String get() = if (mode == "TOURNAMENT") "TOURNAMENT-$tournamentId" else mode
@@ -210,6 +232,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         hintBusy = false
         aiExplanation = null
         moveReview = null
+        paused = false
+        timeoutNote = ""
         canReview = false
         lastHumanMove = null
         viewer = -1
@@ -304,6 +328,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             viewer = current
         } else if (humans.size == 1) {
             viewer = humans[0]
+        } else if (spectating) {
+            // Le spectateur voit le chevalet de l'ordinateur qui va jouer : rien n'est caché à celui qui regarde.
+            viewer = current
         } else if (viewer < 0) {
             viewer = humans.firstOrNull() ?: 0
         }
@@ -324,12 +351,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         thinking = true
         aiJob = viewModelScope.launch {
             val index = g.current
-            val level = AiLevel.of(g.players[index].aiLevel)
+            // Version 1.7.0 : l'ordinateur réfléchit moins longtemps, quel que soit le temps par tour.
+            val level = AiLevel.of(g.players[index].aiLevel).forPlay()
             val view = g.viewFor(index)
             val started = System.currentTimeMillis()
             val decision = withContext(Dispatchers.Default) { Ai(lex, g.language).decide(view, level) }
-            val pause = (900 / settings.animationSpeed).toLong() - (System.currentTimeMillis() - started)
+            val wanted = if (spectating) SPECTATE_PAUSE_MS[pace.coerceIn(0, 2)] else (MOVE_PAUSE_MS / settings.animationSpeed).toLong()
+            val pause = wanted - (System.currentTimeMillis() - started)
             if (pause > 0) delay(pause)
+            // Spectateur en pause : le coup choisi attend la reprise.
+            while (paused && game === g) delay(150)
             if (game !== g || g.isOver || g.current != index) return@launch
             val name = g.players[index].name
             aiExplanation = null
@@ -338,26 +369,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     val check = g.play(decision.move.placements(), lex)
                     if (check.ok) {
                         lastCells = decision.move.placements().map { it.cell }.toSet()
-                        lastEvent = "$name joue ${words(check, g.language)} (+${check.score})"
-                        aiExplanation = explain(name, decision.reason, g.language)
+                        lastEvent = timeoutNote + "$name joue ${words(check, g.language)} (+${check.score})"
+                        timeoutNote = ""
+                        aiExplanation = explain(name, decision.reason, g.language, words(check, g.language))
                         app.sounds.play(if (check.bingo) Sound.SPECIAL else Sound.PLACE)
                     } else {
                         g.pass()
-                        lastEvent = "$name passe son tour."
+                        lastEvent = timeoutNote + "$name passe son tour."
+                        timeoutNote = ""
                     }
                 }
                 is AiDecision.Exchange -> {
                     if (g.exchange(decision.tiles)) {
-                        lastEvent = "$name échange ${decision.tiles.size} lettre(s)."
+                        lastEvent = timeoutNote + "$name échange ${decision.tiles.size} lettre(s)."
                     } else {
                         g.pass()
-                        lastEvent = "$name passe son tour."
+                        lastEvent = timeoutNote + "$name passe son tour."
                     }
+                    timeoutNote = ""
                     lastCells = emptySet()
                 }
                 AiDecision.Pass -> {
                     g.pass()
-                    lastEvent = "$name passe son tour."
+                    lastEvent = timeoutNote + "$name passe son tour."
+                    timeoutNote = ""
                     lastCells = emptySet()
                 }
             }
@@ -370,8 +405,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun words(check: MoveCheck, language: Language): String =
         check.words.joinToString(", ") { it.text(language) }
 
-    private fun explain(name: String, reason: AiReason, language: Language): String {
-        val out = StringBuilder("$name a marqué ${reason.score} points.\n")
+    private fun explain(name: String, reason: AiReason, language: Language, played: String): String {
+        val out = StringBuilder("$name joue $played et marque ${reason.score} points.\n")
         out.append("Coups légaux examinés : ${reason.movesExamined}.\n")
         if (reason.kept.isNotEmpty()) {
             out.append("Lettres conservées : ${reason.kept.joinToString(" ") { language.symbol(it) }}")
@@ -561,9 +596,30 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (turnSeconds <= 0 || !canAct) return
         remaining--
         if (remaining <= 0) {
+            // Le temps par tour écoulé ne fait pas perdre : le tour est passé et la main va à l'adversaire.
+            val name = game?.currentPlayer?.name ?: return
+            val note = "Temps écoulé : $name passe son tour. "
             pass()
-            lastEvent = "Temps écoulé : tour passé."
+            // Si c'est l'ordinateur qui joue ensuite, son annonce reprendra ce texte au lieu de l'effacer.
+            timeoutNote = if (game?.isOver == false && game?.currentPlayer?.isAi == true) note else ""
+            lastEvent = note.trim()
         }
+    }
+
+    fun togglePause() {
+        if (!spectating) return
+        paused = !paused
+        version++
+    }
+
+    fun choosePace(value: Int) {
+        pace = value.coerceIn(0, 2)
+    }
+
+    /** Quitte la partie des deux ordinateurs : elle s'arrête, rien n'est gardé pour plus tard. */
+    fun stopSpectate() {
+        if (!spectating) return
+        reset()
     }
 
     fun askHint(level: HintLevel) {
@@ -757,7 +813,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private fun save() {
         val g = game ?: return
         // Une partie à deux téléphones ne se reprend pas seule : elle n'est pas sauvegardée.
-        if (g.isOver || linked) return
+        if (g.isOver || linked || spectating) return
         val context = JSONObject()
             .put("mode", mode)
             .put("turnSeconds", turnSeconds)

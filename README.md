@@ -6,10 +6,12 @@ Jeu de lettres Android hors connexion. Une création originale de **K.B.SYLVESTR
 
 ## Contenu
 
-- Plateau 15 × 15, sac commun, jokers, échange, passe, bonus de 50 points, chronomètre facultatif.
-- 9 décors de plateau (dont « Couleurs de l'application ») et 6 modèles de lettres au choix.
+- Plateau 15 × 15, sac commun, jokers, échange, passe, bonus de 50 points, temps par tour facultatif (de 2 secondes à 5 minutes ;
+  quand il s'écoule, le tour est passé et la main va à l'adversaire, la partie continue).
+- 9 décors de plateau (dont « Couleurs de l'application ») et 12 couleurs de lettres au choix.
 - Chevalet : glisser une lettre le long de la rangée pour la ranger, ou toucher deux lettres pour les échanger.
-- Solo contre 10 niveaux d'IA, duel et parties de 2 à 4 sur le même appareil, championnat (élimination ou groupes).
+- Solo contre 10 niveaux d'IA (réflexion de l'ordinateur limitée à environ 0,5 s, 0,8 s et 1,3 s aux niveaux 8, 9 et 10, quel que soit le temps par tour), duel et parties de 2 à 4 sur le même appareil, championnat (élimination ou groupes).
+- « Regarder deux Grands Maîtres » : deux ordinateurs de niveau 8, 9 ou 10 jouent l'un contre l'autre ; le spectateur voit le chevalet de celui qui joue, peut mettre en pause, régler l'allure, demander pourquoi un coup a été choisi, puis revoir la partie avec les chevalets.
 - Partie à deux sur deux téléphones par Bluetooth : l'hôte garde le sac et vérifie chaque coup, chacun ne voit que son chevalet.
 - Entraînement, défis quotidiens, dictionnaire, Génie KBS, Mémoire des mots, profils, Panthéon KBS.
 - Français, anglais et espagnol pour le jeu ; interface en français.

@@ -500,6 +500,7 @@ def menus():
     screens = [
         ("Solo IA", ["Niveau de l'IA", "Commencer"]),
         ("Duel même appareil", ["Joueur 1"]),
+        ("Regarder deux Grands Maîtres", ["Niveau des deux ordinateurs"]),
         ("Multijoueur local", ["Nombre de joueurs"]),
         ("Entraînement", ["Anagrammes"]),
         ("Génie KBS", ["Trois forces d'indice"]),
@@ -577,7 +578,10 @@ def looks():
     if not tap("Plateaux & lettres"):
         return
     report("plateaux", expect=["Encre & Or · Or brossé"])
-    for board, tiles in (("Marbre des lettres", "Onyx"), ("Nuit étoilée", "Nacre"), ("Héritage", "Ivoire")):
+    for board, tiles in (
+        ("Marbre des lettres", "Onyx"), ("Nuit étoilée", "Nacre"), ("Salon émeraude", "Rubis"),
+        ("Cuir de bibliothèque", "Argent"), ("Héritage", "Ivoire"),
+    ):
         for _ in range(5):
             swipe_down()
         if not (tap(tiles, scrolls=8) and tap(board, scrolls=8)):
@@ -593,6 +597,95 @@ def looks():
         if "Nouvelle partie" in visible():
             tap("Nouvelle partie", scrolls=0)
         report("partie_heritage", wait=6, expect=["Plateau de jeu 15 par 15"])
+
+
+def moves_seen():
+    """Annonces de coups lisibles à l'écran : « X joue MOT (+12) »."""
+    return {t for t in visible() if " joue " in t and "(+" in t}
+
+
+def short_clock():
+    """Temps par tour de 2 s : le tour est passé, l'adversaire joue, et la partie continue (aucune défaite)."""
+    restart()
+    if not tap("Solo IA"):
+        return
+    if not tap("2 s", scrolls=3):
+        return
+    report("solo_2s", expect=["Quand le temps par tour s'écoule"])
+    if not tap("Commencer"):
+        return
+    if not wait_for("Sac", 60):
+        failures.append("la partie à 2 s ne s'ouvre pas")
+        return
+    time.sleep(14)
+    texts = report("partie_2s", wait=1)
+    if any("Temps écoulé" in t for t in texts):
+        print("OK : temps de 2 s écoulé, le tour est passé")
+    else:
+        failures.append("temps de 2 s : aucune annonce « Temps écoulé »")
+    if any(t.startswith("Fin de partie") or "l'emporte" in t for t in texts):
+        failures.append("temps de 2 s : la partie s'est arrêtée au lieu de passer la main")
+    elif any(t.startswith("Sac") for t in texts):
+        print("OK : la partie continue après le temps écoulé")
+    if any(re.search(r"Sac : \d+ · [0-2] s", t) for t in texts):
+        print("OK : compte à rebours en secondes affiché")
+
+
+def spectate():
+    """Deux ordinateurs Grand Maître jouent seuls : coups, pause, explication, allure, fin et relecture."""
+    restart()
+    if not tap("Regarder deux Grands Maîtres"):
+        return
+    report("grands_maitres_choix", expect=["Niveau des deux ordinateurs", "Commencer"])
+    if not tap("Commencer"):
+        return
+    if not wait_for("Sac", 60):
+        failures.append("la partie des deux Grands Maîtres ne s'ouvre pas")
+        return
+    seen = set()
+    end = time.time() + 75
+    while time.time() < end and len(seen) < 3:
+        seen |= moves_seen()
+        time.sleep(3)
+    if len(seen) >= 3:
+        print(f"OK : les deux Grands Maîtres ont joué seuls ({len(seen)} coups vus)")
+    else:
+        failures.append(f"Grands Maîtres : seulement {len(seen)} coups vus en 75 s")
+    report("grands_maitres", wait=1, expect=["Pause", "Allure"])
+    if tap("Pause", scrolls=0):
+        # Pendant la pause, l'écran n'annonce plus de coup : les scores, eux, ne doivent plus bouger.
+        def scores():
+            return sorted(t for t in visible() if t.isdigit())
+        time.sleep(2)
+        before = scores()
+        time.sleep(9)
+        after = scores()
+        if before == after and len(before) >= 2:
+            print(f"OK : la pause arrête les Grands Maîtres (scores {before})")
+        else:
+            failures.append(f"Grands Maîtres : les scores changent pendant la pause ({before} -> {after})")
+        report("grands_maitres_pause", wait=1, expect=["En pause", "Reprendre"])
+        if tap("Pourquoi ?", scrolls=0):
+            texts = report("grands_maitres_pourquoi", wait=1)
+            if any("Coups légaux examinés" in t for t in texts) and any(" et marque " in t for t in texts):
+                print("OK : l'explication du coup indique le mot, les points et le calcul")
+            else:
+                failures.append("Grands Maîtres : l'explication du coup est incomplète")
+            tap("Compris", scrolls=0, required=False)
+            tap("Fermer", scrolls=0, required=False)
+        tap("Reprendre", scrolls=0)
+    if tap("Rapide", scrolls=0, required=False):
+        print("OK : allure rapide choisie")
+    else:
+        print("Allure rapide non touchée (bouton sans position à l'écran) : la partie continue à l'allure normale")
+    # Partie jusqu'au bout : l'écran de fin permet de la revoir avec les chevalets.
+    ended = wait_for("Fin de partie", 300)
+    if not ended:
+        failures.append("Grands Maîtres : la partie n'est pas arrivée à sa fin en 5 minutes")
+        return
+    report("grands_maitres_fin", wait=1, expect=["Revoir la partie"])
+    if tap("Revoir la partie", scrolls=3):
+        report("grands_maitres_relecture", wait=2, expect=["Chevalet avant ce tour"])
 
 
 def settings():
@@ -645,7 +738,7 @@ def main():
     # Journal enregistré au fil de l'eau : il reste lisible même si l'émulateur s'arrête en route.
     live = open(os.path.join(OUT, "logcat_direct.txt"), "wb")
     follower = subprocess.Popen(["adb", "logcat"], stdout=live, stderr=subprocess.STDOUT)
-    for step in (game, advice, feat, dictionary, menus, duel, bluetooth_screen, training, challenges, tournament, settings, looks):
+    for step in (game, advice, feat, dictionary, menus, duel, bluetooth_screen, training, challenges, tournament, settings, looks, short_clock, spectate):
         print(f"--- {step.__name__}")
         try:
             step()

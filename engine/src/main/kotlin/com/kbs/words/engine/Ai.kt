@@ -27,7 +27,15 @@ data class AiLevel(
     val rarePercent: Int = 0,
     /** 1 : réponse adverse ; 2 : réponse adverse puis propre coup suivant. */
     val plies: Int = 1,
+    /**
+     * Temps de réflexion (ms) quand l'ordinateur joue une partie, version 1.7.0. Il ne dépend pas du temps par tour
+     * choisi. [timeBudgetMs] reste le temps de réflexion complet, gardé pour les mesures.
+     */
+    val playBudgetMs: Long = timeBudgetMs,
 ) {
+    /** Le même niveau avec le temps de réflexion d'une partie. */
+    fun forPlay(): AiLevel = if (playBudgetMs == timeBudgetMs) this else copy(timeBudgetMs = playBudgetMs)
+
     companion object {
         val ALL: List<AiLevel> = listOf(
             AiLevel(1, "Débutant", "Mots très courants de 4 lettres au plus, sans viser les cases bonus.", 2, 4, false, 6, 0.0, 0.0, false),
@@ -37,9 +45,9 @@ data class AiLevel(
             AiLevel(5, "Confirmé", "Tous les longueurs de mots, commence à ménager son chevalet.", 6, 15, true, 2, 0.4, 0.0, false),
             AiLevel(6, "Avancé", "Meilleur coup, gestion du reliquat et échanges.", 7, 15, true, 1, 0.8, 0.0, true),
             AiLevel(7, "Expert", "Connaît une partie des mots rares et joue la défense.", 7, 15, true, 1, 1.0, 0.7, true, rarePercent = 30),
-            AiLevel(8, "Maître", "Vocabulaire rare étendu, simule la réponse adverse, calcule la fin.", 7, 15, true, 1, 1.0, 0.7, true, 6, 12, 2, 1200, rarePercent = 65),
-            AiLevel(9, "Grand Maître", "Dictionnaire complet, simulations et fins de partie approfondies.", 8, 15, true, 1, 1.0, 0.7, true, 10, 30, 3, 2200),
-            AiLevel(10, "Légende", "Dictionnaire complet, anticipe la réponse adverse puis son propre coup suivant.", 8, 15, true, 1, 1.0, 0.7, true, 14, 60, 4, 3800, plies = 2),
+            AiLevel(8, "Maître", "Vocabulaire rare étendu, simule la réponse adverse, calcule la fin.", 7, 15, true, 1, 1.0, 0.7, true, 6, 12, 2, 1200, rarePercent = 65, playBudgetMs = 500),
+            AiLevel(9, "Grand Maître", "Dictionnaire complet, simulations et fins de partie approfondies.", 8, 15, true, 1, 1.0, 0.7, true, 10, 30, 3, 2200, playBudgetMs = 800),
+            AiLevel(10, "Légende", "Dictionnaire complet, anticipe la réponse adverse puis son propre coup suivant.", 8, 15, true, 1, 1.0, 0.7, true, 14, 60, 4, 3800, plies = 2, playBudgetMs = 1300),
         )
 
         fun of(number: Int): AiLevel = ALL[number.coerceIn(1, 10) - 1]

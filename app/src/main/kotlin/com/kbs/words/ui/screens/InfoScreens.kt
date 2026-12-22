@@ -94,6 +94,7 @@ fun SettingsScreen(app: AppViewModel) {
         ChipRow {
             for ((value, label) in TURN_CHOICES) Chip(label, s.turnSeconds == value, { app.update { it.copy(turnSeconds = value) } })
         }
+        if (s.turnSeconds > 0) Text(TURN_RULE, color = palette.muted, style = MaterialTheme.typography.bodyMedium)
 
         SectionTitle("Jeu")
         Panel {

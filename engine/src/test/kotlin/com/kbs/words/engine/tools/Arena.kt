@@ -14,6 +14,9 @@ import kotlin.random.Random
 /**
  * Matchs entre niveaux, chaque tirage joué deux fois en échangeant les places.
  * Arguments : paires « a-b:tirages » (ex. 1-2:100 9-10:10), langue via -Dkbs.lang.
+ * Un « f » après un niveau lui donne le temps de réflexion d'une partie (AiLevel.forPlay) : « 9f-9:10 ».
+ * -Dkbs.slow=4 compte le temps quatre fois plus vite : les limites de réflexion se heurtent alors comme sur un
+ * téléphone quatre fois plus lent que cet ordinateur (les durées affichées sont celles de ce téléphone).
  */
 private class Tally {
     var wins = 0.0
@@ -28,9 +31,13 @@ private class Tally {
 fun main(args: Array<String>) {
     val language = Language.of(System.getProperty("kbs.lang") ?: "fr")
     val lexicon = TestSupport.lexicon(language)
+    val slow = (System.getProperty("kbs.slow") ?: "1").toLong()
+    val clock = { System.nanoTime() / 1_000_000 * slow }
     for (spec in args) {
         val (pair, count) = spec.split(":")
-        val (a, b) = pair.split("-").map(String::toInt)
+        val names = pair.split("-")
+        val fast = names.map { it.endsWith("f") }
+        val (a, b) = names.map { it.removeSuffix("f").toInt() }
         val levels = intArrayOf(a, b)
         val tally = Tally()
         val pool = Executors.newFixedThreadPool(2)
@@ -47,8 +54,8 @@ fun main(args: Array<String>) {
                 while (!game.isOver) {
                     val who = seats[game.current]
                     val start = System.nanoTime()
-                    val d = ai.decide(game.viewFor(game.current), AiLevel.of(levels[who]), random)
-                    val ms = (System.nanoTime() - start) / 1_000_000
+                    val d = ai.decide(game.viewFor(game.current), AiLevel.of(levels[who]).let { if (fast[who]) it.forPlay() else it }, random, clock)
+                    val ms = (System.nanoTime() - start) / 1_000_000 * slow
                     time[who] += ms
                     worst[who] = maxOf(worst[who], ms)
                     decisions[who]++
@@ -77,7 +84,7 @@ fun main(args: Array<String>) {
         pool.shutdown()
         pool.awaitTermination(3, TimeUnit.HOURS)
         println(
-            "RESULT ${language.code} $a vs $b games=${tally.games} " +
+            "RESULT ${language.code} ${names[0]} vs ${names[1]} games=${tally.games} " +
                 "winRateOfSecond=${"%.1f".format(100 * tally.wins / tally.games)}% " +
                 "avg=${tally.score[0] / tally.games}/${tally.score[1] / tally.games} " +
                 "spread=${"%.1f".format(tally.spread.toDouble() / tally.games)} " +

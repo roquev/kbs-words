@@ -2,7 +2,9 @@
 """Fabrique les plateaux et les tuiles de KBS WORDS : images originales, calculées par ce script avec
 les matières et les moulures de KBS DAMES (dames/tools/make_boards.py). Aucune ressource extérieure.
 
-Usage : python3 make_boards.py RACINE_DU_PROJET [dossier_des_apercus]
+Usage : python3 make_boards.py RACINE_DU_PROJET [dossier_des_apercus] [--all]
+Sans --all, seules les tuiles dont l'image n'existe pas encore sont fabriquées ; les plateaux et les tuiles déjà
+présents ne sont pas réécrits. Avec --all, tout est refait (le résultat est le même à chaque fois).
 """
 import importlib.util
 import os
@@ -12,8 +14,10 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = sys.argv[1]
-PREVIEW = sys.argv[2] if len(sys.argv) > 2 else None
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+EVERYTHING = "--all" in sys.argv
+ROOT = ARGS[0]
+PREVIEW = ARGS[1] if len(ARGS) > 1 else None
 ASSETS = os.path.join(ROOT, "app/src/main/assets")
 
 path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../dames/tools/make_boards.py")
@@ -147,6 +151,13 @@ TILES = [
     ("ONYX", m.obsidian),
     ("NACRE", m.nacre),
     ("JADE", m.jade(rgb(18, 96, 74), rgb(40, 140, 106), rgb(150, 204, 170))),
+    # Version 1.7.0 : d'autres couleurs de tuiles.
+    ("RUBIS", m.jade(rgb(92, 8, 26), rgb(150, 22, 44), rgb(226, 122, 124))),
+    ("SAPHIR", m.jade(rgb(12, 30, 98), rgb(28, 66, 158), rgb(132, 168, 234))),
+    ("AMETHYSTE", m.jade(rgb(62, 22, 104), rgb(112, 54, 166), rgb(198, 152, 234))),
+    ("ARGENT", m.metal(rgb(138, 146, 160), rgb(196, 204, 216), rgb(248, 250, 255))),
+    ("ACAJOU", m.wood(rgb(122, 60, 38), rgb(160, 88, 54), rgb(58, 24, 14), 7, 0.9)),
+    ("CORAIL", m.marble(rgb(238, 160, 142), rgb(252, 198, 178), rgb(188, 92, 80), 0.4, 12, 0.2)),
 ]
 
 
@@ -195,7 +206,8 @@ def tile(name, material, seed):
 
 
 INKS = {"OR": (24, 18, 3), "IVOIRE": (30, 24, 14), "ERABLE": (46, 27, 8), "ONYX": (236, 196, 96),
-        "NACRE": (24, 40, 80), "JADE": (250, 244, 224)}
+        "NACRE": (24, 40, 80), "JADE": (250, 244, 224), "RUBIS": (255, 236, 214), "SAPHIR": (240, 246, 255),
+        "AMETHYSTE": (250, 240, 255), "ARGENT": (26, 30, 40), "ACAJOU": (252, 228, 192), "CORAIL": (84, 26, 22)}
 
 
 def preview(img, border, sprite, ink):
@@ -230,10 +242,15 @@ def main():
         os.makedirs(os.path.join(ASSETS, folder), exist_ok=True)
     sprites = {}
     for i, (name, material) in enumerate(TILES):
+        target = os.path.join(ASSETS, "tiles", f"{name.lower()}.webp")
+        if os.path.exists(target) and not EVERYTHING:
+            continue
         sprites[name] = tile(name, material, 3000 + i)
-        Image.fromarray(sprites[name], "RGBA").save(os.path.join(ASSETS, "tiles", f"{name.lower()}.webp"), "WEBP",
-                                                    quality=92, method=6, alpha_quality=100)
+        Image.fromarray(sprites[name], "RGBA").save(target, "WEBP", quality=92, method=6, alpha_quality=100)
+        print("tuile", name, flush=True)
     for i, (name, spec) in enumerate(BOARDS):
+        if not EVERYTHING:
+            break
         img, border = board(spec, 2000 + i), frame(spec, 2100 + i)
         Image.fromarray(img).save(os.path.join(ASSETS, "boards", f"{name.lower()}.webp"), "WEBP", quality=84, method=6)
         Image.fromarray(border).save(os.path.join(ASSETS, "boards", f"{name.lower()}_cadre.webp"), "WEBP",

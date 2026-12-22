@@ -207,6 +207,7 @@ fun HomeScreen(app: AppViewModel, vm: GameViewModel) {
                 "Duel même appareil" to { app.go(Screen.Setup("DUEL")) },
                 "Multijoueur local" to { app.go(Screen.Setup("MULTI")) },
                 "Jouer par Bluetooth" to { app.go(Screen.Bluetooth) },
+                "Regarder deux Grands Maîtres" to { app.go(Screen.Setup("SPECTATE")) },
                 "Entraînement" to { app.go(Screen.Training) },
                 "Défis quotidiens" to { app.go(Screen.Challenges) },
                 "Championnat" to { app.go(Screen.Tournaments) },

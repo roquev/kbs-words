@@ -95,7 +95,10 @@ fun ResultScreen(app: AppViewModel, vm: GameViewModel) {
             SectionTitle("Panthéon KBS : nouveau trophée")
             for (t in result.trophies) TrophyCard(t, unlockedAt = System.currentTimeMillis(), animate = app.settings.animations)
         }
-        if (result.recordId > 0) {
+        if (result.recordId > 0 && result.mode == "SPECTATE") {
+            // L'analyse compare les coups des joueurs humains ; ici il n'y en a pas : on peut seulement revoir.
+            GoldButton("Revoir la partie", { app.go(Screen.Replay(result.recordId)) }, Modifier.fillMaxWidth())
+        } else if (result.recordId > 0) {
             GoldButton("Analyser la partie", { app.go(Screen.Analysis(result.recordId)) }, Modifier.fillMaxWidth())
             FrameButton("Revoir la partie", { app.go(Screen.Replay(result.recordId)) }, Modifier.fillMaxWidth())
         }
@@ -242,7 +245,7 @@ fun ReplayScreen(app: AppViewModel, recordId: Long) {
                     TurnType.PLAY -> "Tour $step : $name joue ${t.words.joinToString(", ")} (+${t.score})"
                     TurnType.EXCHANGE -> "Tour $step : $name échange ${t.exchanged} lettre(s)"
                     TurnType.PASS -> "Tour $step : $name passe"
-                }
+                } + "\nChevalet avant ce tour : " + t.rackBefore.joinToString(" ") { game.language.symbol(it) }
             }
             Text(caption)
             if (step == total && total > 0) Text("Les bonus et pénalités de fin de partie s'ajoutent aux scores affichés.", color = palette.muted, style = MaterialTheme.typography.bodyMedium)

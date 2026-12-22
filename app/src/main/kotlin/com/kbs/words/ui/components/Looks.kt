@@ -39,6 +39,12 @@ val TILE_LOOKS = listOf(
     TileLook("ONYX", "Onyx", Color(0xFFECC460), Color(0xFFFF785A)),
     TileLook("NACRE", "Nacre", Color(0xFF182850), Color(0xFFAA283C)),
     TileLook("JADE", "Jade", Color(0xFFFAF4E0), Color(0xFFFFBE78)),
+    TileLook("RUBIS", "Rubis", Color(0xFFFFECD6), Color(0xFFFFC878)),
+    TileLook("SAPHIR", "Saphir", Color(0xFFF0F6FF), Color(0xFFFFC878)),
+    TileLook("AMETHYSTE", "Améthyste", Color(0xFFFAF0FF), Color(0xFFFFC878)),
+    TileLook("ARGENT", "Argent", Color(0xFF1A1E28), Color(0xFFA01E2A)),
+    TileLook("ACAJOU", "Acajou", Color(0xFFFCE4C0), Color(0xFFFFC878)),
+    TileLook("CORAIL", "Corail", Color(0xFF541A16), Color(0xFFA81030)),
 )
 
 fun boardLook(id: String): BoardLook = BOARD_LOOKS.firstOrNull { it.id == id } ?: BOARD_LOOKS[0]

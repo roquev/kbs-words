@@ -195,5 +195,6 @@ private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit)
         ChipRow {
             for ((value, label) in TURN_CHOICES) Chip(label, seconds == value, { seconds = value })
         }
+        if (seconds > 0) Text(TURN_RULE, color = LocalPalette.current.muted, style = MaterialTheme.typography.bodyMedium)
     }
 }
