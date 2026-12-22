@@ -617,12 +617,20 @@ def short_clock():
     if not wait_for("Sac", 60):
         failures.append("la partie à 2 s ne s'ouvre pas")
         return
-    time.sleep(14)
-    texts = report("partie_2s", wait=1)
+    time.sleep(8)
+    # Un instantané peut tomber entre deux annonces : on regarde pendant une dizaine de secondes.
+    texts = []
+    for _ in range(8):
+        texts = visible()
+        if any("Temps écoulé" in t for t in texts):
+            break
+        time.sleep(1.5)
+    report("partie_2s", wait=0)
     if any("Temps écoulé" in t for t in texts):
         print("OK : temps de 2 s écoulé, le tour est passé")
     else:
         failures.append("temps de 2 s : aucune annonce « Temps écoulé »")
+    texts = visible()
     if any(t.startswith("Fin de partie") or "l'emporte" in t for t in texts):
         failures.append("temps de 2 s : la partie s'est arrêtée au lieu de passer la main")
     elif any(t.startswith("Sac") for t in texts):
@@ -674,10 +682,19 @@ def spectate():
             tap("Compris", scrolls=0, required=False)
             tap("Fermer", scrolls=0, required=False)
         tap("Reprendre", scrolls=0)
+    # La rangée « Lent / Normal / Rapide » est tout en bas : sur certains Android, uiautomator n'en donne pas la
+    # position. Elle est alors touchée d'après la rangée « Pause », qui la précède de 71 dp.
     if tap("Rapide", scrolls=0, required=False):
-        print("OK : allure rapide choisie")
+        print("OK : allure rapide choisie par son libellé")
     else:
-        print("Allure rapide non touchée (bouton sans position à l'écran) : la partie continue à l'allure normale")
+        anchor = find("Pause", scrolls=0) or find("Reprendre", scrolls=0)
+        if anchor is None:
+            print("Allure rapide non touchée : ni le bouton ni la rangée Pause n'ont de position")
+        else:
+            point = (int(WIDTH * 0.83), int(anchor[1] + 71 * density()))
+            adb("shell", "input", "tap", str(point[0]), str(point[1]))
+            time.sleep(1.5)
+            print(f"Allure rapide touchée par sa position {point}")
     # Partie jusqu'au bout : l'écran de fin permet de la revoir avec les chevalets.
     ended = wait_for("Fin de partie", 300)
     if not ended:
@@ -685,7 +702,9 @@ def spectate():
         return
     report("grands_maitres_fin", wait=1, expect=["Revoir la partie"])
     if tap("Revoir la partie", scrolls=3):
-        report("grands_maitres_relecture", wait=2, expect=["Chevalet avant ce tour"])
+        report("grands_maitres_relecture_debut", wait=1, expect=["Début de partie"])
+        if tap("Suivant", scrolls=0):
+            report("grands_maitres_relecture", wait=1, expect=["Chevalet avant ce tour"])
 
 
 def settings():

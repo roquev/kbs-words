@@ -218,6 +218,8 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             vm.message.isNotEmpty() -> vm.message
             vm.linked && vm.link.awaiting -> "Envoi à ${vm.link.peerName}…"
             vm.linked && !game.isOver && game.current != vm.seat -> "${game.currentPlayer.name} réfléchit…"
+            // Le temps écoulé reste lisible pendant que l'ordinateur réfléchit à sa réponse.
+            vm.thinking && vm.lastEvent.startsWith("Temps écoulé") -> vm.lastEvent
             vm.spectating && vm.paused -> "En pause. « Pourquoi ? » explique le dernier coup."
             vm.spectating && vm.thinking && vm.lastEvent.isNotEmpty() -> "${vm.lastEvent}\n${game.currentPlayer.name} réfléchit…"
             vm.thinking -> "${game.currentPlayer.name} réfléchit…"
