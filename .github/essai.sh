@@ -3,7 +3,7 @@
 P=ci.kbs.messages
 set -x
 adb install -r KBS-Messages.apk || exit 1
-adb shell cmd role add-role-holder android.app.role.SMS $P || exit 1
+for i in 1 2 3 4 5 6; do adb shell cmd role add-role-holder android.app.role.SMS $P && break; sleep 15; done
 for p in READ_CONTACTS READ_PHONE_STATE POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$p; done
 adb shell cmd role get-role-holders android.app.role.SMS
 adb logcat -c
