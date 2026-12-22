@@ -608,7 +608,17 @@ def spectate():
             failures.append(f"Grands Maîtres : {a} puis {b} coups pendant la pause")
         top()
         if tap("Pourquoi ?", scrolls=4):
-            expect("Calcul : profondeur", "explication avec le calcul", 3)
+            # Un coup forcé (un seul coup légal) n'a pas de calcul à montrer : l'explication le dit alors
+            # (« C'était le seul coup autorisé »). Les deux textes sont des réponses correctes de l'application.
+            time.sleep(1)
+            seen = [t.lower() for t in visible()]
+            if any("calcul : profondeur" in t for t in seen):
+                print("OK : explication avec le calcul — « Calcul : profondeur »")
+            elif any("seul coup autorisé" in t for t in seen):
+                print("OK : explication d'un coup forcé — « seul coup autorisé » (pas de calcul pour un coup unique)")
+            else:
+                failures.append("explication des Grands Maîtres : ni « Calcul : profondeur » ni « seul coup autorisé »")
+                print(f"ÉCHEC : explication des Grands Maîtres\n  {layout()}")
             shot("grands_maitres_pourquoi")
         top()
         if tap("Arrière", scrolls=4):
