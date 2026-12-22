@@ -14,8 +14,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Telephony;
 import android.util.Base64;
+import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -67,6 +69,13 @@ public class MainActivity extends Activity {
         s.setTextZoom(100); // la taille se règle dans Style > Police
         web.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return true; } // jamais de page externe ici
+            @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) {
+                // Sans ceci, Android ferme toute l'application quand le moteur d'affichage s'arrête.
+                Log.e("KBS", "Moteur d'affichage arrêté, plantage : " + d.didCrash());
+                ready = false;
+                recreate();
+                return true;
+            }
         });
         bridge = new Bridge(this);
         web.addJavascriptInterface(bridge, "KBSNative");

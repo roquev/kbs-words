@@ -14,11 +14,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
       - name: Construire
         run: |
           export KBS_KEY="$RUNNER_TEMP/kbs.jks" KBS_PASS="$(openssl rand -hex 16)"
           keytool -genkeypair -keystore "$KBS_KEY" -storepass "$KBS_PASS" -keypass "$KBS_PASS" -alias kbs -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=KBS Messages essai"
-          ./gradlew assembleRelease --stacktrace
+          for i in 1 2 3; do ./gradlew assembleRelease && break; sleep 30; done
           cp app/build/outputs/apk/release/app-release.apk KBS-Messages.apk
           B=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$B/apksigner" verify --print-certs KBS-Messages.apk
