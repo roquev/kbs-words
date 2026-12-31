@@ -1,7 +1,66 @@
 # Rapport de tests
 
-État au 22 décembre 2026. Version publiée : `v1.7.0-essai.28`, application 1.7.0
-(construction GitHub 51007210147, commit a4e14c6).
+État au 31 décembre 2026. Version publiée : `v1.8.0-essai.36`, application 1.8.0
+(construction GitHub 53020409603, commit ae9e974). Empreinte SHA-256 de l'APK :
+`123835c2cdb2428ddaa08f52d80ee849f90bfddfeb646206a73ce28d07da74cb`.
+
+## Version 1.8.0 : Bluetooth de 2 à 4 joueurs, mot inexistant = tour perdu
+
+Ce qui a été ajouté : partie par Bluetooth de 2 à 4 téléphones (l'hôte crée la partie, jusqu'à trois invités la
+rejoignent, salle d'attente avec « Commencer la partie à N », « Retirer » un invité, joueur déconnecté marqué
+absent et attendu, « Ne plus attendre » son tour, revanche avec les joueurs encore là) ; règle au choix « mot
+inexistant : tour perdu, 0 point » (réglage de l'hôte en Bluetooth) ; conseil « il y avait mieux » après son mot,
+désactivé par défaut en Bluetooth et réglable téléphone par téléphone.
+Compatibilité : les versions 1.6 et 1.7 ne jouent qu'à deux avec une 1.8 (jamais à 3 ou 4) ; elles ignorent la règle
+du mot inexistant.
+
+### Réussi (exécuté)
+
+- Moteur sur ordinateur : 74 tests réussis sur 74 (`tools/run_engine_tests.sh`), dont des parties complètes
+  simulées à 3 et à 4 téléphones (chevalets cachés, place de chaque joueur, tour sauté d'un joueur parti), la
+  salle d'attente, la compatibilité des messages avec 1.6 et 1.7, et la règle du mot inexistant (tour noté sans
+  lettre posée, 0 point, mot de l'hôte refusé sans pénalité s'il enfreint une autre règle).
+- Construction GitHub : l'application compile et `lintRelease` réussit ; signature identique aux versions
+  précédentes (certificat 53a78b68…ab706f, vérifiée sur le fichier publié) ; permissions : Bluetooth (BLUETOOTH
+  jusqu'à Android 11, BLUETOOTH_CONNECT), pas d'accès Internet.
+- Parcours sur téléphones virtuels (`tools/smoke_test.py`), construction publiée 53020409603 : Android 7, 9, 11 et 15
+  tous sans problème. Sur des constructions du même code, Android 7, 9, 11 et 15 : 0 problème (66 à 70 captures
+  chacun) à deux reprises dans l'après-midi.
+- Bluetooth à 3 téléphones virtuels (`tools/table_test.py`, build 52994211894) : association, salle d'attente,
+  « Commencer la partie à 3 », 6 tours à tour de rôle avec mêmes scores et même sac sur les trois téléphones, un
+  invité tué puis revenu (absence vue par les deux autres, retour, partie reprise), départ de l'hôte vu par les deux
+  invités : 18 captures, 0 problème.
+- Bluetooth à 2 téléphones virtuels (`tools/duo_test.py`, même build) : association, salle, mots, passe, échange,
+  abandon, revanche, départ signalé : 23 captures, 0 problème. La coupure brutale puis le retour de l'invité ont été
+  réussis à deux téléphones sur une première exécution.
+
+### Ce qui n'a pas marché du premier coup (à connaître)
+
+- Essai à 3 téléphones, 1re exécution : un téléphone qui n'était pas le suivant ne voyait pas ce que le joueur
+  précédent avait fait (« passe son tour ») ; l'écran affichait seulement « X réfléchit… ». Corrigé (commit
+  ae9e974). Les exécutions suivantes n'ont pas eu de tour passé : cette correction a été compilée mais pas revue
+  par un essai d'émulateur avec un tour passé.
+- Essai à 3 téléphones, 2e exécution, et essai à 2 téléphones, 1re et 2e exécutions : un des téléphones virtuels s'est
+  figé (captures vides, journal arrêté, sans plantage de l'application). Même nature de défaut que celui d'Android 15
+  ci-dessous ; ils ont réussi à l'exécution suivante avec les mêmes fichiers.
+- Android 15 : l'émulateur s'est figé à l'étape du dictionnaire (ouverture du clavier) à 9 reprises sur 11 sur ces
+  constructions, de façon répétée dans l'après-midi (aussi sur le code qui avait déjà passé le matin) ; il n'a
+  réussi qu'à certaines exécutions. Le journal ne montre ni plantage ni « ANR » de l'application. C'est le même défaut
+  que sur 1.3.0, 1.6.0 et 1.7.0 ; il n'est pas corrigé. Pour passer la barrière « 4 émulateurs verts », trois
+  constructions identiques ont été lancées en parallèle : une seule a eu les 4 verts et a publié l'APK.
+- Android 9 : une exécution a eu 1 problème (« l'explication du coup est incomplète » à l'étape des Grands
+  Maîtres, la fenêtre d'analyse n'était pas encore affichée à la capture) ; cette exécution n'a pas été retenue.
+
+### Non exécuté
+
+- Aucun vrai téléphone : le Bluetooth réel (portée, trois liaisons simultanées entre téléphones de marques
+  différentes) n'a pas été essayé. Les essais Bluetooth sont faits entre émulateurs (Bluetooth virtuel).
+- Aucun essai à 4 téléphones sur émulateurs (3 au maximum) : le jeu à 4 n'est vérifié que par les parties simulées du
+  moteur.
+- Les interrupteurs « Tour perdu (0 point) » et « Conseil après mon mot » sont affichés par les essais d'émulateur
+  mais n'ont jamais été activés dans un essai : la règle est vérifiée par les tests du moteur, pas par une partie jouée
+  sur téléphone virtuel. Idem pour « Ne plus attendre », « Retirer » et la revanche à 3 téléphones.
+- Clé de signature : clé temporaire d'essai (voir `docs/SIGNATURE.md`), pas une clé de publication.
 
 ## Version 1.7.0 : temps par tour courts, deux Grands Maîtres à regarder, IA plus rapide, six coloris de lettres
 
