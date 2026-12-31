@@ -216,7 +216,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             coach != null -> "Bravo ! ${coach.playedScore} points : c'était le meilleur coup possible."
             vm.coaching -> "Le Génie compare votre mot…"
             vm.message.isNotEmpty() -> vm.message
-            vm.linked && vm.link.awaiting -> "Envoi à ${vm.link.peerName}…"
+            vm.linked && vm.link.awaiting -> "Envoi à ${vm.link.others}…"
             vm.linked && !game.isOver && game.current != vm.seat -> "${game.currentPlayer.name} réfléchit…"
             // Le temps écoulé reste lisible pendant que l'ordinateur réfléchit à sa réponse.
             vm.thinking && vm.lastEvent.startsWith("Temps écoulé") -> vm.lastEvent
@@ -239,15 +239,29 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             game.history.isEmpty() -> "Le premier mot passe par l'étoile centrale."
             else -> "À vous de jouer."
         }
-        Text(
-            text,
-            color = if (vm.message.isNotEmpty() || coach != null || feat != null) palette.bright else palette.text,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
-        )
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text,
+                color = if (vm.message.isNotEmpty() || coach != null || feat != null) palette.bright else palette.text,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 40.dp),
+            )
+            // Partie à plusieurs téléphones : qui est déconnecté ou parti, visible par tous.
+            if (vm.linked && !game.isOver && vm.link.notice.isNotEmpty()) {
+                Text(
+                    vm.link.notice,
+                    color = palette.muted,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 
     val advice: @Composable () -> Unit = {
@@ -350,7 +364,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             vm.spectating && feat == null -> spectate()
             feat != null -> celebration()
             vm.coaching -> advice()
-            vm.linked && !game.isOver && vm.link.state != LinkState.CONNECTED -> LinkBreak(vm) { dialog = Dialog.LEAVE }
+            vm.linked && !game.isOver && vm.link.broken -> LinkBreak(vm) { dialog = Dialog.LEAVE }
             else -> controls()
         }
     }
@@ -424,12 +438,24 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
         Dialog.PASS -> Confirm("Passer votre tour ?", "Vous ne marquez aucun point ce tour.", "Passer", { dialog = Dialog.NONE }) {
             vm.pass()
         }
-        Dialog.RESIGN -> Confirm("Abandonner la partie ?", "La partie sera terminée et comptée comme perdue.", "Abandonner", { dialog = Dialog.NONE }) {
+        Dialog.RESIGN -> Confirm(
+            "Abandonner la partie ?",
+            if (vm.linked && vm.link.players > 2) "La partie sera terminée pour tous les joueurs et comptée comme perdue pour vous." else "La partie sera terminée et comptée comme perdue.",
+            "Abandonner",
+            { dialog = Dialog.NONE },
+        ) {
             vm.resign()
         }
         Dialog.LEAVE -> Confirm(
             "Quitter la partie ?",
-            "${vm.link.peerName.ifEmpty { "Votre adversaire" }} sera prévenu. Une partie Bluetooth ne peut pas être reprise plus tard.",
+            when {
+                !vm.linked || vm.link.players <= 2 ->
+                    "${vm.link.others.ifEmpty { "Votre adversaire" }} sera prévenu. Une partie Bluetooth ne peut pas être reprise plus tard."
+                vm.link.hosting ->
+                    "Les autres joueurs seront prévenus et la partie s'arrêtera pour tous. Une partie Bluetooth ne peut pas être reprise plus tard."
+                else ->
+                    "L'hôte et les autres joueurs seront prévenus : la partie continue sans vous, votre tour sera passé. Une partie Bluetooth ne peut pas être reprise plus tard."
+            },
             "Quitter",
             { dialog = Dialog.NONE },
         ) {
@@ -583,21 +609,41 @@ private fun LinkBreak(vm: GameViewModel, quit: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val name = link.peerName.ifEmpty { "l'autre joueur" }
-        val title = when {
-            link.peerLeft -> "$name a quitté la partie."
-            link.state == LinkState.WAITING -> "En attente de $name…"
-            link.state == LinkState.CONNECTING -> "Reconnexion…"
-            else -> "Connexion perdue"
-        }
-        Text(title, style = MaterialTheme.typography.titleLarge, color = p.champagne, textAlign = TextAlign.Center)
-        if (!link.peerLeft) {
-            if (link.error.isNotEmpty()) Text(link.error, color = p.bright, textAlign = TextAlign.Center)
-            if (link.state == LinkState.LOST) {
-                Text("Touchez « Reconnecter » sur les deux téléphones : la partie reprend là où elle en était.", color = p.muted, textAlign = TextAlign.Center)
-                GoldButton("Reconnecter", { link.reconnect() }, Modifier.fillMaxWidth())
+        if (link.hosting && link.state == LinkState.CONNECTED) {
+            // L'hôte garde la partie : elle attend un joueur déconnecté, ou plus personne n'est là.
+            if (link.deserted) {
+                Text("Tous les invités ont quitté la partie.", style = MaterialTheme.typography.titleLarge, color = p.champagne, textAlign = TextAlign.Center)
             } else {
-                FrameButton("Annuler", { link.cancel() }, Modifier.fillMaxWidth())
+                Text("En attente de ${link.stalledOn}…", style = MaterialTheme.typography.titleLarge, color = p.champagne, textAlign = TextAlign.Center)
+                Text(
+                    "Son téléphone doit toucher « Reconnecter » : la partie reprend là où elle en était. Vous pouvez aussi ne plus l'attendre : son tour sera passé et la partie continue sans lui.",
+                    color = p.muted,
+                    textAlign = TextAlign.Center,
+                )
+                GoldButton("Ne plus attendre ${link.stalledOn}", { link.giveUp(link.stalledOn) }, Modifier.fillMaxWidth())
+            }
+        } else {
+            val name = link.others.ifEmpty { "l'autre joueur" }
+            val title = when {
+                link.peerLeft -> "$name a quitté la partie."
+                link.state == LinkState.WAITING -> "En attente de $name…"
+                link.state == LinkState.CONNECTING -> "Reconnexion…"
+                else -> "Connexion perdue"
+            }
+            Text(title, style = MaterialTheme.typography.titleLarge, color = p.champagne, textAlign = TextAlign.Center)
+            if (!link.peerLeft) {
+                if (link.error.isNotEmpty()) Text(link.error, color = p.bright, textAlign = TextAlign.Center)
+                if (link.state == LinkState.LOST) {
+                    Text(
+                        if (link.hosting) "Touchez « Reconnecter » : les invités reviennent en touchant « Reconnecter » sur leur téléphone."
+                        else "Touchez « Reconnecter » : la partie reprend là où elle en était.",
+                        color = p.muted,
+                        textAlign = TextAlign.Center,
+                    )
+                    GoldButton("Reconnecter", { link.reconnect() }, Modifier.fillMaxWidth())
+                } else {
+                    FrameButton("Annuler", { link.cancel() }, Modifier.fillMaxWidth())
+                }
             }
         }
         FrameButton("Quitter la partie", quit, Modifier.fillMaxWidth())

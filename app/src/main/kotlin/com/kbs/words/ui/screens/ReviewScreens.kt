@@ -107,16 +107,28 @@ fun ResultScreen(app: AppViewModel, vm: GameViewModel) {
         } else if (result.setup != null) {
             FrameButton("Rejouer", { vm.rematch(); app.replace(Screen.Play) }, Modifier.fillMaxWidth())
         } else if (vm.linked) {
-            val name = link.peerName.ifEmpty { "Votre adversaire" }
+            val name = link.others.ifEmpty { "Votre adversaire" }
+            val table = link.hosting && link.players > 2
             when {
                 link.peerLeft -> Panel { Text("$name a quitté la partie.", color = palette.muted) }
                 link.state == LinkState.LOST || link.state == LinkState.IDLE -> {
-                    Panel { Text("La connexion est coupée. Pour une revanche, touchez « Reconnecter » sur les deux téléphones.", color = palette.muted) }
+                    Panel { Text("La connexion est coupée. Pour une revanche, touchez « Reconnecter » sur tous les téléphones.", color = palette.muted) }
                     FrameButton("Reconnecter", { link.reconnect() }, Modifier.fillMaxWidth())
                 }
                 link.state != LinkState.CONNECTED -> Panel { Text("Reconnexion…", color = palette.muted) }
-                link.rematchMine -> Panel { Text("Revanche proposée : en attente de $name…", color = palette.champagne) }
-                link.rematchTheirs -> GoldButton("$name propose la revanche : jouer", { link.rematch() }, Modifier.fillMaxWidth())
+                link.alone -> Panel { Text("Plus personne n'est connecté pour la revanche.", color = palette.muted) }
+                link.rematchMine -> Panel {
+                    Text(
+                        if (table) "Revanche proposée : la partie recommence dès que tous les joueurs connectés l'ont acceptée."
+                        else "Revanche proposée : en attente de $name…",
+                        color = palette.champagne,
+                    )
+                }
+                link.rematchTheirs -> GoldButton(
+                    if (table) "Un joueur propose la revanche : jouer" else "$name propose la revanche : jouer",
+                    { link.rematch() },
+                    Modifier.fillMaxWidth(),
+                )
                 else -> GoldButton("Proposer la revanche", { link.rematch() }, Modifier.fillMaxWidth())
             }
         }

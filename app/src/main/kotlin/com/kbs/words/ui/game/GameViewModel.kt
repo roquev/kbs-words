@@ -121,7 +121,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     /** Liaison Bluetooth avec l'autre téléphone ; l'hôte garde le sac, l'invité ne voit que son chevalet. */
     val link = LinkController(this, BluetoothPort(application), viewModelScope)
 
-    /** Place de ce téléphone dans une partie Bluetooth (0 hôte, 1 invité), ou -1 hors partie Bluetooth. */
+    /** Place de ce téléphone dans une partie Bluetooth (0 hôte, 1 à 3 invités), ou -1 hors partie Bluetooth. */
     var seat by mutableIntStateOf(-1)
         private set
     val linked: Boolean get() = seat >= 0
@@ -314,6 +314,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (linked) {
+            if (seat == LinkSeat.HOST && link.skips(g.current)) {
+                skipAbsent(g)
+                return
+            }
             // Chaque téléphone ne montre que son propre chevalet, sans passage d'appareil.
             viewer = seat
             handoff = false
@@ -438,7 +442,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             message = RuleError.NO_TILES.message
             return
         }
-        if (linked && seat == LinkSeat.GUEST) {
+        if (linked && seat != LinkSeat.HOST) {
             // L'invité vérifie d'abord avec son dictionnaire, puis demande à l'hôte, qui joue et répond.
             val local = g.check(placements, lex)
             if (!local.ok) {
@@ -544,7 +548,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val tiles = placer.items.filter { it.id in itemIds }.map { it.tile }
         val name = g.currentPlayer.name
         placer.recallAll()
-        if (linked && seat == LinkSeat.GUEST) {
+        if (linked && seat != LinkSeat.HOST) {
             askHost(LinkMessage.Exchange(g.history.size, tiles))
             return
         }
@@ -565,7 +569,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!canAct) return
         val name = g.currentPlayer.name
         placer.recallAll()
-        if (linked && seat == LinkSeat.GUEST) {
+        if (linked && seat != LinkSeat.HOST) {
             askHost(LinkMessage.Pass(g.history.size))
             return
         }
@@ -581,7 +585,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val g = game ?: return
         if (!canAct) return
         placer.recallAll()
-        if (linked && seat == LinkSeat.GUEST) {
+        if (linked && seat != LinkSeat.HOST) {
             askHost(LinkMessage.Resign(g.history.size))
             return
         }
@@ -663,10 +667,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // ---- Partie à deux téléphones (Bluetooth) -------------------------------------------------------------
+    // ---- Partie entre téléphones (Bluetooth, 2 à 4 joueurs) -------------------------------------------------------------
 
     /**
-     * Ouvre (ou rouvre après une coupure) une partie à deux téléphones. [ready] est appelé quand le dictionnaire
+     * Ouvre (ou rouvre après une coupure) une partie entre téléphones. [ready] est appelé quand le dictionnaire
      * est chargé, donc quand ce téléphone sait juger un mot.
      */
     fun startLinked(g: Game, turnSeconds: Int, mine: Int, ready: () -> Unit) {
@@ -693,17 +697,39 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** La partie telle que l'invité a le droit de la voir (jamais le sac ni le chevalet de l'hôte). */
-    fun viewForGuest(): String? = game?.let { SaveCodec.encodeFor(it, LinkSeat.GUEST) }
+    /** La partie telle que le joueur à cette place a le droit de la voir (jamais le sac ni les chevalets des autres). */
+    fun viewFor(player: Int): String? = game?.let { SaveCodec.encodeFor(it, player) }
 
-    /** Hôte : l'invité demande un coup. L'arbitre le vérifie avec les règles et le dictionnaire de l'hôte, puis le joue. */
-    fun hostReceive(message: LinkMessage): LinkOutcome {
+    /** Place du joueur qui a la main, ou -1 si la partie est finie ou absente. */
+    fun turnSeat(): Int = game?.takeIf { !it.isOver }?.current ?: -1
+
+    /** Hôte : un invité est parti ou n'est plus attendu ; si c'est à lui de jouer, son tour est passé. */
+    fun hostRecheck() {
+        val g = game ?: return
+        if (linked && seat == LinkSeat.HOST && !g.isOver && feat == null && link.skips(g.current)) beginTurn() else version++
+    }
+
+    /** Hôte : le joueur qui a la main a quitté la partie pour de bon : son tour est passé, au suivant. */
+    private fun skipAbsent(g: Game) {
+        val name = g.currentPlayer.name
+        g.pass()
+        lastEvent = "$name a quitté la partie : son tour est passé."
+        lastCells = emptySet()
+        link.publish()
+        beginTurn()
+    }
+
+    /**
+     * Hôte : l'invité qui a la place [from] demande un coup. L'arbitre le vérifie avec les règles et le dictionnaire
+     * de l'hôte, puis le joue. La place est celle de la connexion, jamais celle que le message prétendrait.
+     */
+    fun hostReceive(from: Int, message: LinkMessage): LinkOutcome {
         val g = game
         val lex = lexicon
         if (!linked || seat != LinkSeat.HOST || g == null || lex == null) return LinkOutcome.OutOfStep
         val turns = g.history.size
         val outcome = try {
-            LinkReferee.receive(g, lex, LinkSeat.GUEST, message)
+            LinkReferee.receive(g, lex, from, message)
         } catch (e: RuntimeException) {
             LinkOutcome.OutOfStep
         }
@@ -812,7 +838,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun save() {
         val g = game ?: return
-        // Une partie à deux téléphones ne se reprend pas seule : elle n'est pas sauvegardée.
+        // Une partie entre téléphones ne se reprend pas seule : elle n'est pas sauvegardée.
         if (g.isOver || linked || spectating) return
         val context = JSONObject()
             .put("mode", mode)

@@ -92,7 +92,7 @@ fun BluetoothScreen(app: AppViewModel, vm: GameViewModel) {
         when {
             !radio.available -> Panel { Text("Ce téléphone n'a pas le Bluetooth.") }
             !radio.allowed -> Panel {
-                Text("Pour relier deux téléphones, autorisez le Bluetooth (« Appareils à proximité »). Le jeu ne cherche pas votre position.")
+                Text("Pour relier les téléphones, autorisez le Bluetooth (« Appareils à proximité »). Le jeu ne cherche pas votre position.")
                 GoldButton("Autoriser le Bluetooth", { port.permission?.let { askPermission.launch(it) } }, Modifier.fillMaxWidth())
                 if (refused) {
                     Text("Autorisation refusée. Vous pouvez l'accorder dans les réglages de l'application.", color = p.bright)
@@ -120,25 +120,59 @@ fun BluetoothScreen(app: AppViewModel, vm: GameViewModel) {
             link.state == LinkState.IDLE || link.state == LinkState.LOST -> Lobby(app, link) {
                 open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
             }
-            else -> Waiting(link) { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            link.hosting && link.state == LinkState.WAITING -> HostRoom(link) { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }
+            else -> Waiting(link)
         }
     }
 }
 
+/** Hôte : la salle d'attente. Les invités arrivent un à un ; l'hôte commence quand tout le monde est là. */
 @Composable
-private fun Waiting(link: LinkController, settings: () -> Unit) {
+private fun HostRoom(link: LinkController, settings: () -> Unit) {
+    val p = LocalPalette.current
+    Panel {
+        Text("Salle d'attente", style = MaterialTheme.typography.titleLarge, color = p.champagne)
+        val name = link.port.myName.ifEmpty { "ce téléphone" }
+        Text("Sur chaque autre téléphone : Jouer par Bluetooth → Rejoindre, puis touchez « $name ». Jusqu'à 3 joueurs peuvent vous rejoindre.")
+        Text("Tous les téléphones doivent d'abord être associés.", color = p.muted)
+        FrameButton("Réglages Bluetooth", settings, Modifier.fillMaxWidth())
+    }
+    val count = 1 + link.roster.size
+    SectionTitle("Joueurs : $count sur 4")
+    Panel {
+        Text("Vous, l'hôte", style = MaterialTheme.typography.titleMedium, color = p.champagne)
+    }
+    for (line in link.roster) {
+        Panel {
+            Text(line.name, style = MaterialTheme.typography.titleMedium, color = p.champagne)
+            FrameButton("Retirer ${line.name}", { link.remove(line.name) }, Modifier.fillMaxWidth())
+        }
+    }
+    if (link.roster.isEmpty()) Text("En attente d'au moins un autre joueur…", color = p.muted)
+    link.startProblem?.let { if (link.roster.isNotEmpty()) Text(it, color = p.bright) }
+    GoldButton(
+        if (link.roster.isEmpty()) "Commencer la partie" else "Commencer la partie à $count",
+        { link.start() },
+        Modifier.fillMaxWidth(),
+        link.startProblem == null,
+    )
+    FrameButton("Annuler", { link.cancel() }, Modifier.fillMaxWidth())
+}
+
+@Composable
+private fun Waiting(link: LinkController) {
     val p = LocalPalette.current
     Panel {
         when (link.state) {
-            LinkState.WAITING -> {
-                Text("En attente de votre adversaire…", style = MaterialTheme.typography.titleLarge, color = p.champagne)
-                val name = link.port.myName.ifEmpty { "ce téléphone" }
-                Text("Sur l'autre téléphone : Jouer par Bluetooth → Rejoindre, puis touchez « $name ».")
-                Text("Les deux téléphones doivent d'abord être associés.", color = p.muted)
-                FrameButton("Réglages Bluetooth", settings, Modifier.fillMaxWidth())
-            }
             LinkState.CONNECTING -> Text("Connexion à « ${link.peerName} »…", style = MaterialTheme.typography.titleLarge, color = p.champagne)
-            else -> Text("Connecté. La partie arrive…", style = MaterialTheme.typography.titleLarge, color = p.champagne)
+            else -> {
+                Text("Connecté à « ${link.peerName} ».", style = MaterialTheme.typography.titleLarge, color = p.champagne)
+                Text("En attente du début de la partie…")
+                if (link.roster.isNotEmpty()) {
+                    Text("Joueurs présents :", color = p.muted)
+                    for (line in link.roster) Text("• ${line.name}")
+                }
+            }
         }
         FrameButton("Annuler", { link.cancel() }, Modifier.fillMaxWidth())
     }
@@ -157,10 +191,10 @@ private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit)
     if (link.error.isNotEmpty()) Panel { Text(link.error, color = p.bright) }
 
     Panel {
-        Text("La première fois, associez les deux téléphones dans les réglages Bluetooth.")
+        Text("La première fois, associez les téléphones dans les réglages Bluetooth.")
         FrameButton("Ouvrir les réglages Bluetooth", settings, Modifier.fillMaxWidth())
     }
-    Text("Ensuite, l'un crée la partie et l'autre la rejoint. Chacun ne voit que ses propres lettres.", color = p.muted)
+    Text("Ensuite, l'un crée la partie et les autres (jusqu'à trois) la rejoignent. De 2 à 4 joueurs, chacun ne voit que ses propres lettres.", color = p.muted)
     ChipRow {
         Chip("Créer une partie", !join, { join = false })
         Chip("Rejoindre", join, { join = true })

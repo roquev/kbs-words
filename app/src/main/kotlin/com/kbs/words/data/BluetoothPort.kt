@@ -17,7 +17,7 @@ import java.util.UUID
 data class Peer(val address: String, val name: String, val phone: Boolean)
 
 /**
- * Bluetooth classique entre deux téléphones déjà associés. L'application ne cherche pas les appareils
+ * Bluetooth classique entre des téléphones déjà associés (l'hôte en accepte jusqu'à trois). L'application ne cherche pas les appareils
  * alentour : elle n'a donc besoin ni de la localisation ni d'Internet.
  */
 @SuppressLint("MissingPermission")

@@ -37,8 +37,14 @@ class LinkTest {
         val tricky = "ligne 1\nligne 2\ttabulée \\ fin"
         val messages = listOf(
             LinkMessage.Hello(1, "Awa"),
+            LinkMessage.Hello(1, "Awa", LinkCodec.FEATURES),
             LinkMessage.Start(120, tricky),
+            LinkMessage.Start(0, tricky, 3),
             LinkMessage.View(tricky),
+            LinkMessage.Room(listOf("Hôte", "Awa", "Koffi")),
+            LinkMessage.Room(listOf("Hôte")),
+            LinkMessage.Notice("Awa est déconnecté : on l'attend.\nMerci"),
+            LinkMessage.Notice(""),
             LinkMessage.Play(4, listOf(Placement(7, 7, 2), Placement(7, 8, 13, blank = true))),
             LinkMessage.Exchange(9, listOf(0, 5, BLANK)),
             LinkMessage.Pass(3),
@@ -50,6 +56,7 @@ class LinkTest {
         for (m in messages) assertEquals(m, wire(m))
         // Un nom ne peut pas casser la ligne.
         assertEquals(LinkMessage.Hello(1, "A B C"), wire(LinkMessage.Hello(1, "A\tB\nC")))
+        assertEquals(LinkMessage.Room(listOf("A B", "C")), wire(LinkMessage.Room(listOf("A\tB", "C"))))
         assertNull(LinkCodec.decode("N'IMPORTE QUOI"))
         assertNull(LinkCodec.decode("PLAY\tpas un nombre\t"))
         assertNull(LinkCodec.decode(""))
@@ -125,8 +132,12 @@ class LinkTest {
         assertNull(LinkMirror.adopt(text.replace("Invité", "Intrus"), guest, 0L))
         assertNull(LinkMirror.adopt("n'importe quoi", guest, 0L))
         assertNull(LinkMirror.adopt(text, 5, 0L))
+        // Trois ou quatre joueurs sont désormais permis ; un seul joueur ne fait pas une partie entre téléphones.
         val three = Game.create(fr, List(3) { PlayerState("J$it") }, 1L)
-        assertNull(LinkMirror.adopt(SaveCodec.encodeFor(three, 1), 1, 0L))
+        assertNotNull(LinkMirror.adopt(SaveCodec.encodeFor(three, 1), 1, 0L))
+        assertNull(LinkMirror.adopt(SaveCodec.encodeFor(three, 1), 3, 0L))
+        val alone = Game.create(fr, listOf(PlayerState("Seul")), 1L)
+        assertNull(LinkMirror.adopt(SaveCodec.encodeFor(alone, 0), 0, 0L))
         assertNotNull(LinkMirror.adopt(text, guest, 0L))
     }
 
@@ -290,5 +301,187 @@ class LinkTest {
         duel(Language.FR, 11L, 5, 3)
         duel(Language.FR, 12L, 2, 6)
         duel(Language.EN, 13L, 4, 4)
+    }
+
+    // ---- Parties à 3 et 4 téléphones ----------------------------------------------------------------------
+
+    @Test
+    fun versionsOneSixAndOneSevenKeepTalkingToTheNewOnes() {
+        // Ce que la 1.6 et la 1.7 écrivent : pas de champ en plus.
+        assertEquals(LinkMessage.Hello(1, "Awa"), LinkCodec.decode("HELLO\t1\tAwa"))
+        assertEquals(LinkMessage.Start(0, "vue", LinkSeat.GUEST), LinkCodec.decode("START\t0\tvue"))
+        // Ce que la 1.8 écrit commence par les mêmes champs : une ancienne version lit les deux premiers et ignore la suite.
+        val hello = LinkCodec.encode(LinkMessage.Hello(1, "Awa", LinkCodec.FEATURES)).split("\t")
+        assertEquals(listOf("HELLO", "1", "Awa"), hello.take(3))
+        val start = LinkCodec.encode(LinkMessage.Start(60, "vue", 1)).split("\t")
+        assertEquals(listOf("START", "60", "vue"), start.take(3))
+        // Les messages que les anciennes versions ne connaissent pas sont simplement ignorés par elles (decode donne null).
+        assertEquals("ROOM", LinkCodec.encode(LinkMessage.Room(emptyList())))
+        assertEquals(LinkMessage.Room(emptyList()), LinkCodec.decode("ROOM"))
+        // Le numéro de version du protocole n'a pas bougé : c'est lui qui ferme la porte aux versions incompatibles.
+        assertEquals(1, LinkCodec.VERSION)
+    }
+
+    private fun fourSeats(letters: String): Game {
+        val game = LinkMirror.newGame(fr, "Hôte", 7L, listOf("Awa", "Koffi", "Yao"), 9L)
+        game.current = 2
+        game.players[2].rack.clear()
+        game.players[2].rack.addAll(rack(fr, letters))
+        return game
+    }
+
+    @Test
+    fun everyGuestSeesOnlyHisOwnRack() {
+        val real = fourSeats("CHIENXX")
+        assertEquals(4, real.players.size)
+        for (seat in 1..3) {
+            val text = SaveCodec.encodeFor(real, seat)
+            val view = requireNotNull(LinkMirror.adopt(text, seat, 100L + seat))
+            for (other in 0..3) {
+                if (other == seat) {
+                    assertEquals(real.players[other].rack, view.players[other].rack)
+                } else {
+                    assertEquals(RACK_SIZE, view.players[other].rack.size)
+                    assertTrue("le chevalet de $other fuit chez $seat", view.players[other].rack.all { it == 0 })
+                }
+            }
+            assertTrue(view.bag.all { it == 0 })
+            assertEquals(real.bag.size, view.bag.size)
+            assertEquals(0L, view.seed)
+            // Seul son propre profil est connu de ce téléphone.
+            assertEquals((0..3).map { if (it == seat) 100L + seat else 0L }, view.players.map { it.profileId })
+        }
+    }
+
+    @Test
+    fun aGuestNeverPlaysForAnotherOne() {
+        val real = fourSeats("CHIENXX")
+        val before = SaveCodec.encode(real)
+        val word = placements(real.board, fr, 7, 5, "CHIEN")
+        // C'est le tour du joueur 2 : les joueurs 1 et 3, et l'hôte, n'ont pas la main.
+        for (seat in listOf(1, 3)) {
+            assertEquals(LinkOutcome.OutOfStep, LinkReferee.receive(real, lex, seat, LinkMessage.Play(0, word)))
+            assertEquals(LinkOutcome.OutOfStep, LinkReferee.receive(real, lex, seat, LinkMessage.Pass(0)))
+            assertEquals(LinkOutcome.OutOfStep, LinkReferee.receive(real, lex, seat, LinkMessage.Resign(0)))
+        }
+        assertEquals(before, SaveCodec.encode(real))
+        assertEquals(LinkOutcome.Applied, LinkReferee.receive(real, lex, 2, LinkMessage.Play(0, word)))
+        assertEquals(3, real.current)
+        assertEquals(RACK_SIZE, real.players[2].rack.size)
+    }
+
+    /**
+     * Une partie entière à 3 ou 4 téléphones : l'hôte garde la vraie partie, chaque invité décide avec sa seule vue
+     * et demande son coup ; après chaque tour, tous reçoivent leur vue et doivent être d'accord avec l'hôte.
+     */
+    private fun table(language: Language, seed: Long, levels: List<Int>) {
+        val l = lexicon(language)
+        val ai = Ai(l, language)
+        val random = Random(seed)
+        val names = listOf("Hôte", "Awa", "Koffi", "Yao").take(levels.size)
+        val real = LinkMirror.newGame(language, names[0], 7L, names.drop(1), seed)
+        val mirrors = HashMap<Int, Game>()
+        for (seat in 1 until levels.size) mirrors[seat] = requireNotNull(LinkMirror.adopt(SaveCodec.encodeFor(real, seat), seat, 9L))
+        var turns = 0
+        while (!real.isOver && turns++ < 600) {
+            val seat = real.current
+            val ownView = if (seat == host) real.viewFor(host) else mirrors.getValue(seat).viewFor(seat)
+            if (seat != host) {
+                val remote = real.viewFor(seat)
+                assertArrayEquals(remote.unseen, ownView.unseen)
+                assertEquals(remote.rack, ownView.rack)
+                assertEquals(remote.bagSize, ownView.bagSize)
+                assertEquals(remote.opponentRackSizes, ownView.opponentRackSizes)
+                assertEquals(remote.scoreLead, ownView.scoreLead)
+            }
+            val decision = ai.decide(ownView, AiLevel.of(levels[seat]), random)
+            if (seat == host) {
+                when (decision) {
+                    is AiDecision.Play -> assertTrue(real.play(decision.move.placements(), l).ok)
+                    is AiDecision.Exchange -> assertTrue(real.exchange(decision.tiles))
+                    AiDecision.Pass -> real.pass()
+                }
+            } else {
+                val mine = mirrors.getValue(seat)
+                val request = when (decision) {
+                    is AiDecision.Play -> LinkMessage.Play(mine.history.size, decision.move.placements())
+                    is AiDecision.Exchange -> LinkMessage.Exchange(mine.history.size, decision.tiles)
+                    AiDecision.Pass -> LinkMessage.Pass(mine.history.size)
+                }
+                assertEquals("$language $seed tour $turns : $request", LinkOutcome.Applied, LinkReferee.receive(real, l, seat, requireNotNull(wire(request))))
+            }
+            for (to in 1 until levels.size) {
+                val sent = wire(LinkMessage.View(SaveCodec.encodeFor(real, to))) as LinkMessage.View
+                val mirror = requireNotNull(LinkMirror.adopt(sent.view, to, 9L))
+                mirrors[to] = mirror
+                assertTrue("plateaux différents chez $to", sameBoard(real, mirror))
+                assertEquals(real.players.map { it.score }, mirror.players.map { it.score })
+                assertEquals(real.current, mirror.current)
+                assertEquals(real.scoreless, mirror.scoreless)
+                assertEquals(real.endReason, mirror.endReason)
+                assertEquals(real.history.size, mirror.history.size)
+                assertEquals(real.bag.size, mirror.bag.size)
+                assertEquals(real.players.map { it.rack.size }, mirror.players.map { it.rack.size })
+                assertEquals(real.players[to].rack, mirror.players[to].rack)
+                if (!real.isOver) {
+                    assertTrue(mirror.bag.all { it == 0 })
+                    for (other in real.players.indices) if (other != to) assertTrue(mirror.players[other].rack.all { it == 0 })
+                    assertEquals(0L, mirror.seed)
+                }
+            }
+        }
+        assertTrue("$language $seed : partie inachevée", real.isOver)
+        for ((to, mirror) in mirrors) {
+            assertEquals("historique chez $to", real.history, mirror.history)
+            assertEquals(real.winners(), mirror.winners())
+            assertEquals(real.players.map { it.rack }, mirror.players.map { it.rack })
+        }
+        val onBoard = (0 until SIZE * SIZE).count { !real.board.isEmpty(it) }
+        assertEquals(language.tileTotal, onBoard + real.bag.size + real.players.sumOf { it.rack.size })
+        // Chacun a joué ou passé à son tour, dans l'ordre des places.
+        for ((i, turn) in real.history.withIndex()) {
+            if (i > 0) assertEquals((real.history[i - 1].player + 1) % levels.size, turn.player)
+        }
+    }
+
+    @Test
+    fun threePhonesPlayAWholeGameAndNeverDrift() {
+        table(Language.FR, 21L, listOf(3, 2, 4))
+        table(Language.EN, 22L, listOf(2, 2, 3))
+    }
+
+    @Test
+    fun fourPhonesPlayAWholeGameAndNeverDrift() {
+        table(Language.FR, 31L, listOf(2, 3, 2, 3))
+        table(Language.FR, 32L, listOf(4, 2, 2, 2))
+    }
+
+    @Test
+    fun theTableKeepsPlayingWhenASeatIsSkipped() {
+        // Un invité est parti pour de bon : l'hôte passe son tour à sa place, les autres continuent.
+        val l = lexicon(fr)
+        val ai = Ai(l, fr)
+        val random = Random(5)
+        val real = LinkMirror.newGame(fr, "Hôte", 7L, listOf("Awa", "Koffi", "Yao"), 41L)
+        val gone = 2
+        var turns = 0
+        while (!real.isOver && turns++ < 600) {
+            val seat = real.current
+            if (seat == gone) {
+                real.pass()
+                continue
+            }
+            when (val decision = ai.decide(real.viewFor(seat), AiLevel.of(2), random)) {
+                is AiDecision.Play -> assertTrue(real.play(decision.move.placements(), l).ok)
+                is AiDecision.Exchange -> assertTrue(real.exchange(decision.tiles))
+                AiDecision.Pass -> real.pass()
+            }
+        }
+        assertTrue(real.isOver)
+        val passes = real.history.filter { it.player == gone }
+        assertTrue(passes.isNotEmpty() && passes.all { it.type == TurnType.PASS })
+        assertTrue(real.history.any { it.player != gone && it.type == TurnType.PLAY })
+        // Il n'a jamais marqué : son chevalet reste plein jusqu'à la fin.
+        assertEquals(0, real.players[gone].score.coerceAtLeast(0))
     }
 }

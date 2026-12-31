@@ -566,7 +566,7 @@ def open_game():
     top(HOST)
     tap(HOST, "Jouer par Bluetooth")
     tap(HOST, "Créer la partie")
-    if not expect(HOST, "En attente de votre adversaire", "l'hôte attend"):
+    if not expect(HOST, "Salle d'attente", "l'hôte attend dans la salle d'attente"):
         return False
     shot(HOST, "attente")
     top(GUEST)
@@ -574,6 +574,17 @@ def open_game():
     tap(GUEST, "Rejoindre")
     shot(GUEST, "rejoindre")
     if not tap(GUEST, name):
+        return False
+    # Depuis la 1.8 l'hôte ouvre la partie lui-même quand les joueurs sont là.
+    if not expect(GUEST, "En attente du début de la partie", "l'invité est dans la salle d'attente", 60, scrolls=False):
+        shot(GUEST, "echec_connexion")
+        shot(HOST, "echec_connexion")
+        return False
+    if not expect(HOST, "Commencer la partie à 2", "l'hôte voit arriver l'invité", 40):
+        return False
+    shot(HOST, "salle")
+    shot(GUEST, "salle")
+    if not tap(HOST, "Commencer la partie à 2"):
         return False
     if not expect(GUEST, "Sac :", "l'invité voit le plateau", 60, scrolls=False):
         shot(GUEST, "echec_connexion")
@@ -634,10 +645,9 @@ def scenario():
         print("--- Coupure par arrêt brutal de l'appli de l'invité, puis retour")
         before = same_state("avant coupure")
         adb(GUEST, "shell", "am", "force-stop", PKG)
-        expect(HOST, "Connexion perdue", "coupure vue par l'hôte", 40, scrolls=False)
+        # Depuis la 1.8 l'hôte garde la porte ouverte : il signale l'absent et le laisse revenir sans rien toucher.
+        expect(HOST, "est déconnecté", "coupure vue par l'hôte", 40, scrolls=False)
         shot(HOST, "coupure")
-        tap(HOST, "Reconnecter", scrolls=0)
-        expect(HOST, "En attente de", "l'hôte attend le retour de l'invité", 20, scrolls=False)
         adb(GUEST, "shell", "am", "start", "-n", f"{PKG}/.MainActivity")
         if not wait_text(GUEST, "Jouer par Bluetooth", 60):
             failures.append("l'invité relancé n'affiche pas l'accueil")
@@ -663,10 +673,11 @@ def scenario():
             qemu = subprocess.run(["pgrep", "-fc", f"qemu.*-port {cutter[-4:]}"], capture_output=True, text=True).stdout.strip()
             print(f"{second:>3} s après la coupure : {NAME[cutter]} état={state.stdout.strip() or state.stderr.strip()} processus qemu={qemu}", flush=True)
         other = GUEST if cutter == HOST else HOST
-        expect(other, "Connexion perdue", f"coupure vue par {NAME[other]}", 40, scrolls=False)
+        # Hôte coupé : tout le monde perd la liaison. Invité coupé : l'hôte voit seulement l'absent.
+        expect(other, "Connexion perdue" if cutter == HOST else "est déconnecté", f"coupure vue par {NAME[other]}", 40, scrolls=False)
         expect(cutter, "Connexion perdue", f"coupure vue par {NAME[cutter]}", 40, scrolls=False)
         bluetooth_on(cutter)
-        tap(HOST, "Reconnecter", scrolls=0)
+        tap(HOST, "Reconnecter", scrolls=0, required=(cutter == HOST))
         time.sleep(2)
         tap(GUEST, "Reconnecter", scrolls=0)
         time.sleep(8)

@@ -4,21 +4,39 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 
-/** Place de chacun dans une partie à deux téléphones : l'hôte garde le sac et fait autorité. */
+/**
+ * Place de chacun dans une partie entre téléphones : l'hôte (place 0) garde le sac et fait autorité ;
+ * les invités prennent les places 1, 2 et 3 dans l'ordre où ils sont arrivés.
+ */
 object LinkSeat {
     const val HOST = 0
     const val GUEST = 1
+    const val MAX_GUESTS = 3
+    const val MAX_PLAYERS = MAX_GUESTS + 1
 }
 
-/** Messages échangés entre les deux téléphones : une ligne de texte par message. */
+/** Messages échangés entre les téléphones : une ligne de texte par message. */
 sealed class LinkMessage {
-    data class Hello(val version: Int, val name: String) : LinkMessage()
+    /**
+     * [features] vaut [LinkCodec.FEATURES] pour une version qui sait jouer à 3 ou 4 téléphones, 0 pour la 1.6 et la 1.7
+     * (qui ne lisent pas ce champ et restent compatibles pour les parties à deux).
+     */
+    data class Hello(val version: Int, val name: String, val features: Int = 0) : LinkMessage()
 
-    /** L'hôte ouvre la partie (neuve, ou reprise après une coupure) : [view] est la vue de l'invité. */
-    data class Start(val turnSeconds: Int, val view: String) : LinkMessage()
+    /**
+     * L'hôte ouvre la partie (neuve, ou reprise après une coupure) : [view] est la vue de cet invité, qui prend la
+     * place [seat]. Les anciennes versions ne lisent pas la place et prennent la 1, ce qui est juste à deux.
+     */
+    data class Start(val turnSeconds: Int, val view: String, val seat: Int = LinkSeat.GUEST) : LinkMessage()
 
-    /** L'hôte envoie la partie après chaque tour : [view] est la vue de l'invité, jamais le sac ni le chevalet de l'hôte. */
+    /** L'hôte envoie la partie après chaque tour : [view] est la vue de cet invité, jamais le sac ni les autres chevalets. */
     data class View(val view: String) : LinkMessage()
+
+    /** Salle d'attente : les noms de tous ceux qui sont là, l'hôte en premier. Ignorée par les anciennes versions. */
+    data class Room(val names: List<String>) : LinkMessage()
+
+    /** Une information de l'hôte à afficher (par exemple « Awa est déconnecté ») ; vide pour l'effacer. */
+    data class Notice(val text: String) : LinkMessage()
 
     /** L'invité demande à poser ces lettres au tour numéro [turn] (nombre de tours déjà joués). */
     data class Play(val turn: Int, val placements: List<Placement>) : LinkMessage()
@@ -35,12 +53,18 @@ sealed class LinkMessage {
 }
 
 object LinkCodec {
+    /** Version du protocole : inchangée depuis la 1.6, pour que toutes les versions puissent jouer à deux. */
     const val VERSION = 1
 
+    /** Savoir jouer à 3 ou 4 téléphones. */
+    const val FEATURES = 1
+
     fun encode(message: LinkMessage): String = when (message) {
-        is LinkMessage.Hello -> fields("HELLO", message.version, SaveCodec.clean(message.name))
-        is LinkMessage.Start -> fields("START", message.turnSeconds, escape(message.view))
+        is LinkMessage.Hello -> fields("HELLO", message.version, SaveCodec.clean(message.name), message.features)
+        is LinkMessage.Start -> fields("START", message.turnSeconds, escape(message.view), message.seat)
         is LinkMessage.View -> fields("VIEW", escape(message.view))
+        is LinkMessage.Room -> fields("ROOM", *message.names.map { SaveCodec.clean(it) }.toTypedArray())
+        is LinkMessage.Notice -> fields("NOTICE", escape(message.text))
         is LinkMessage.Play -> fields("PLAY", message.turn, SaveCodec.placed(message.placements))
         is LinkMessage.Exchange -> fields("EXCHANGE", message.turn, SaveCodec.ints(message.tiles))
         is LinkMessage.Pass -> fields("PASS", message.turn)
@@ -54,9 +78,11 @@ object LinkCodec {
     fun decode(line: String): LinkMessage? = try {
         val f = line.split("\t")
         when (f[0]) {
-            "HELLO" -> LinkMessage.Hello(f[1].toInt(), f[2])
-            "START" -> LinkMessage.Start(f[1].toInt(), unescape(f[2]))
+            "HELLO" -> LinkMessage.Hello(f[1].toInt(), f[2], f.getOrNull(3)?.toInt() ?: 0)
+            "START" -> LinkMessage.Start(f[1].toInt(), unescape(f[2]), f.getOrNull(3)?.toInt() ?: LinkSeat.GUEST)
             "VIEW" -> LinkMessage.View(unescape(f[1]))
+            "ROOM" -> LinkMessage.Room(f.drop(1))
+            "NOTICE" -> LinkMessage.Notice(unescape(f[1]))
             "PLAY" -> LinkMessage.Play(f[1].toInt(), SaveCodec.parsePlaced(f[2]))
             "EXCHANGE" -> LinkMessage.Exchange(f[1].toInt(), SaveCodec.parseInts(f[2]))
             "PASS" -> LinkMessage.Pass(f[1].toInt())
@@ -134,8 +160,9 @@ sealed class LinkOutcome {
 }
 
 /**
- * Arbitre de l'hôte. L'invité propose, l'hôte vérifie avec les règles et son dictionnaire, puis joue.
- * Rien venu de l'autre téléphone n'est cru sur parole.
+ * Arbitre de l'hôte. Un invité propose, l'hôte vérifie avec les règles et son dictionnaire, puis joue.
+ * Rien venu d'un autre téléphone n'est cru sur parole : [guest] est la place de celui qui parle, connue de l'hôte
+ * par la connexion et non par le message, de sorte qu'un invité ne peut jamais jouer à la place d'un autre.
  */
 object LinkReferee {
     fun receive(game: Game, lexicon: Lexicon, guest: Int, message: LinkMessage): LinkOutcome {
@@ -192,7 +219,7 @@ object LinkMirror {
      */
     fun adopt(view: String, mine: Int, profileId: Long): Game? {
         val game = SaveCodec.decode(view) ?: return null
-        if (game.players.size != 2 || mine !in game.players.indices) return null
+        if (game.players.size !in 2..LinkSeat.MAX_PLAYERS || mine !in game.players.indices) return null
         if (game.players.any { it.rack.size > RACK_SIZE } || game.current !in game.players.indices) return null
         val players = game.players.mapIndexed { i, p ->
             PlayerState(p.name, p.aiLevel, if (i == mine) profileId else 0L, p.rack, p.score)
@@ -205,5 +232,12 @@ object LinkMirror {
 
     /** Début d'une partie à deux : l'hôte est le joueur 0, l'invité le joueur 1. */
     fun newGame(language: Language, hostName: String, hostProfile: Long, guestName: String, seed: Long): Game =
-        Game.create(language, listOf(PlayerState(hostName, 0, hostProfile), PlayerState(guestName)), seed)
+        newGame(language, hostName, hostProfile, listOf(guestName), seed)
+
+    /** Début d'une partie à 2, 3 ou 4 : l'hôte est le joueur 0, les invités les joueurs 1, 2 et 3 dans l'ordre. */
+    fun newGame(language: Language, hostName: String, hostProfile: Long, guestNames: List<String>, seed: Long): Game {
+        require(guestNames.size in 1..LinkSeat.MAX_GUESTS) { "De 1 à ${LinkSeat.MAX_GUESTS} invités" }
+        val players = listOf(PlayerState(hostName, 0, hostProfile)) + guestNames.map { PlayerState(it) }
+        return Game.create(language, players, seed)
+    }
 }
