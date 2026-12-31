@@ -212,7 +212,8 @@ fun AnalysisScreen(app: AppViewModel, recordId: Long) {
                     val played = when (t.type) {
                         TurnType.PLAY -> "${t.words.joinToString(", ")} — ${t.score} pts"
                         TurnType.EXCHANGE -> "Échange de lettres"
-                        TurnType.PASS -> "Tour passé"
+                        TurnType.PASS ->
+                            if (t.words.isEmpty()) "Tour passé" else "${t.words.joinToString(", ")} n'existe pas : tour perdu, 0 point"
                     }
                     Text("Tour ${t.turn} · ${game.players[t.player].name}", color = palette.muted, style = MaterialTheme.typography.bodyMedium)
                     Text(played, color = palette.champagne)
@@ -256,7 +257,9 @@ fun ReplayScreen(app: AppViewModel, recordId: Long) {
                 when (t.type) {
                     TurnType.PLAY -> "Tour $step : $name joue ${t.words.joinToString(", ")} (+${t.score})"
                     TurnType.EXCHANGE -> "Tour $step : $name échange ${t.exchanged} lettre(s)"
-                    TurnType.PASS -> "Tour $step : $name passe"
+                    TurnType.PASS ->
+                        if (t.words.isEmpty()) "Tour $step : $name passe"
+                        else "Tour $step : $name propose ${t.words.joinToString(", ")}, qui n'existe pas : tour perdu, 0 point"
                 } + "\nChevalet avant ce tour : " + t.rackBefore.joinToString(" ") { game.language.symbol(it) }
             }
             Text(caption)

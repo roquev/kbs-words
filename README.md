@@ -12,12 +12,14 @@ Jeu de lettres Android hors connexion. Une création originale de **K.B.SYLVESTR
 - Chevalet : glisser une lettre le long de la rangée pour la ranger, ou toucher deux lettres pour les échanger.
 - Solo contre 10 niveaux d'IA (réflexion de l'ordinateur limitée à environ 0,5 s, 0,8 s et 1,3 s aux niveaux 8, 9 et 10, quel que soit le temps par tour), duel et parties de 2 à 4 sur le même appareil, championnat (élimination ou groupes).
 - « Regarder deux Grands Maîtres » : deux ordinateurs de niveau 8, 9 ou 10 jouent l'un contre l'autre ; le spectateur voit le chevalet de celui qui joue, peut mettre en pause, régler l'allure, demander pourquoi un coup a été choisi, puis revoir la partie avec les chevalets.
-- Partie à deux sur deux téléphones par Bluetooth : l'hôte garde le sac et vérifie chaque coup, chacun ne voit que son chevalet.
+- Partie de 2 à 4 téléphones par Bluetooth : l'hôte garde le sac et vérifie chaque coup, chacun ne voit que son chevalet ; salle d'attente, retour d'un joueur déconnecté.
+- Règle au choix au lancement d'une partie : un mot qui n'existe pas fait perdre le tour (0 point, la main passe) au lieu d'être simplement refusé. En Bluetooth, c'est l'hôte qui la choisit pour tous.
+- Conseil « il y avait mieux » après son mot : jamais en Bluetooth par défaut, au choix sur chaque téléphone (les autres joueurs n'en voient rien).
 - Entraînement, défis quotidiens, dictionnaire, Génie KBS, Mémoire des mots, profils, Panthéon KBS.
 - Français, anglais et espagnol pour le jeu ; interface en français.
 - Français : environ 1,38 million de formes (Grammalecte et Wiktionnaire), avec définitions ; liste proche mais distincte de l'Officiel du Scrabble.
 - « Mes mots » : depuis le dictionnaire, le joueur ajoute un mot absent ; il est accepté au jeu, jamais proposé par l'ordinateur.
-- Seule permission Android : le Bluetooth (« Appareils à proximité » sous Android 12 et plus), pour jouer à deux téléphones. Ni Internet, ni localisation, ni compte, ni serveur.
+- Seule permission Android : le Bluetooth (« Appareils à proximité » sous Android 12 et plus), pour jouer entre téléphones. Ni Internet, ni localisation, ni compte, ni serveur.
 
 ## Organisation
 
@@ -36,7 +38,7 @@ Voir [la compilation](docs/COMPILATION.md), [l'installation](docs/INSTALLATION.m
 
 ## Ce qui n'est pas inclus
 
-- Jeu en réseau par Wi-Fi ou Internet (seul le Bluetooth, à deux téléphones déjà associés, est inclus).
+- Jeu en réseau par Wi-Fi ou Internet (seul le Bluetooth, entre 2 à 4 téléphones déjà associés, est inclus).
 - Interface en anglais et en espagnol.
 - Définitions en français : les sources embarquées fournissent des synonymes, pas de définitions.
 - Listes officielles de compétition (ODS, etc.) : les dictionnaires sont des ressources libres.

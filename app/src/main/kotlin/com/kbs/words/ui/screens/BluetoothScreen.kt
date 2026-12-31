@@ -33,6 +33,7 @@ import com.kbs.words.ui.components.GoldButton
 import com.kbs.words.ui.components.Page
 import com.kbs.words.ui.components.Panel
 import com.kbs.words.ui.components.SectionTitle
+import com.kbs.words.ui.components.SwitchRow
 import com.kbs.words.ui.game.GameViewModel
 import com.kbs.words.ui.game.HostOptions
 import com.kbs.words.ui.game.LinkController
@@ -186,6 +187,7 @@ private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit)
     var name by rememberSaveable { mutableStateOf(profile.name) }
     var language by rememberSaveable { mutableStateOf(app.settings.language) }
     var seconds by rememberSaveable { mutableStateOf(app.settings.turnSeconds) }
+    var strict by rememberSaveable { mutableStateOf(app.settings.strictWords) }
     val shownName = name.trim().ifEmpty { profile.name }
 
     if (link.error.isNotEmpty()) Panel { Text(link.error, color = p.bright) }
@@ -204,6 +206,13 @@ private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit)
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words), modifier = Modifier.fillMaxWidth(),
     )
 
+    // Réglage de ce téléphone seulement : les autres joueurs n'en voient rien.
+    SwitchRow(
+        "Conseil après mon mot",
+        "Montre s'il y avait mieux à jouer, sur ce téléphone seulement. Éteint au départ.",
+        app.settings.linkCoach,
+    ) { on -> app.update { it.copy(linkCoach = on) } }
+
     if (join) {
         SectionTitle("Téléphones associés")
         val peers = link.port.paired()
@@ -218,8 +227,8 @@ private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit)
         GoldButton(
             "Créer la partie",
             {
-                app.update { it.copy(language = language, turnSeconds = seconds) }
-                link.host(shownName, profile.id, HostOptions(Language.of(language), seconds))
+                app.update { it.copy(language = language, turnSeconds = seconds, strictWords = strict) }
+                link.host(shownName, profile.id, HostOptions(Language.of(language), seconds, strict))
             },
             Modifier.fillMaxWidth(),
         )
@@ -230,5 +239,7 @@ private fun Lobby(app: AppViewModel, link: LinkController, settings: () -> Unit)
             for ((value, label) in TURN_CHOICES) Chip(label, seconds == value, { seconds = value })
         }
         if (seconds > 0) Text(TURN_RULE, color = LocalPalette.current.muted, style = MaterialTheme.typography.bodyMedium)
+        SectionTitle("Mot inexistant")
+        SwitchRow("Tour perdu (0 point)", STRICT_RULE + " Choix de l'hôte, valable pour tous.", strict) { strict = it }
     }
 }

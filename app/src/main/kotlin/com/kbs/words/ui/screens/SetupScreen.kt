@@ -28,6 +28,7 @@ import com.kbs.words.ui.components.GoldButton
 import com.kbs.words.ui.components.Page
 import com.kbs.words.ui.components.Panel
 import com.kbs.words.ui.components.SectionTitle
+import com.kbs.words.ui.components.SwitchRow
 import com.kbs.words.ui.game.GameViewModel
 import com.kbs.words.ui.game.MatchSetup
 import com.kbs.words.ui.game.SPECTATE_MODE
@@ -63,6 +64,7 @@ val TURN_CHOICES = listOf(
 )
 
 /** Ce qui se passe quand le temps par tour s'écoule : jamais une défaite. */
+const val STRICT_RULE = "Un mot qui n'existe pas n'est plus simplement refusé : la main passe à l'adversaire et le joueur marque 0 point."
 const val TURN_RULE = "Quand le temps par tour s'écoule, le tour est passé et la main va à l'adversaire : la partie continue."
 
 /** Participant en préparation : profil, invité (nom libre) ou ordinateur. */
@@ -104,6 +106,7 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
     var language by remember { mutableStateOf(Language.of(app.settings.language)) }
     var level by remember { mutableIntStateOf(app.settings.aiLevel) }
     var seconds by remember { mutableIntStateOf(if (mode == "TRAINING" || mode == SPECTATE_MODE) 0 else app.settings.turnSeconds) }
+    var strict by remember { mutableStateOf(app.settings.strictWords) }
     // Deux ordinateurs à regarder : Grand Maître par défaut, jamais en dessous du niveau Maître.
     var masters by remember { mutableIntStateOf(9) }
     val active = app.profile
@@ -169,6 +172,8 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
                 for ((value, label) in TURN_CHOICES) Chip(label, seconds == value, { seconds = value })
             }
             if (seconds > 0) Text(TURN_RULE, color = LocalPalette.current.muted, style = MaterialTheme.typography.bodyMedium)
+            SectionTitle("Mot inexistant")
+            SwitchRow("Tour perdu (0 point)", STRICT_RULE, strict) { strict = it }
         }
 
         GoldButton(
@@ -186,8 +191,9 @@ fun SetupScreen(app: AppViewModel, vm: GameViewModel, mode: String) {
                     )
                     else -> seats.mapIndexed { i, s -> s.player(i) }
                 }
-                if (mode == SPECTATE_MODE) app.update { it.copy(language = language.code) } else app.update { it.copy(language = language.code, aiLevel = level) }
-                vm.start(MatchSetup(mode, language, players, seconds))
+                val strictNow = strict && mode != "TRAINING" && mode != SPECTATE_MODE
+                if (mode == SPECTATE_MODE) app.update { it.copy(language = language.code) } else app.update { it.copy(language = language.code, aiLevel = level, strictWords = strict) }
+                vm.start(MatchSetup(mode, language, players, seconds, strictWords = strictNow))
                 app.replace(Screen.Play)
             },
             Modifier.fillMaxWidth(),

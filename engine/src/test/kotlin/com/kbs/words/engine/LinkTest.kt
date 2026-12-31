@@ -40,6 +40,7 @@ class LinkTest {
             LinkMessage.Hello(1, "Awa", LinkCodec.FEATURES),
             LinkMessage.Start(120, tricky),
             LinkMessage.Start(0, tricky, 3),
+            LinkMessage.Start(30, tricky, 2, true),
             LinkMessage.View(tricky),
             LinkMessage.Room(listOf("Hôte", "Awa", "Koffi")),
             LinkMessage.Room(listOf("Hôte")),
@@ -483,5 +484,88 @@ class LinkTest {
         assertTrue(real.history.any { it.player != gone && it.type == TurnType.PLAY })
         // Il n'a jamais marqué : son chevalet reste plein jusqu'à la fin.
         assertEquals(0, real.players[gone].score.coerceAtLeast(0))
+    }
+
+    // ---- Règle « mot inexistant = tour perdu » -------------------------------------------------------------
+
+    @Test
+    fun strictRuleIsCarriedByStartAndOldVersionsIgnoreIt() {
+        assertEquals(LinkMessage.Start(30, "vue", 2, true), LinkCodec.decode(LinkCodec.encode(LinkMessage.Start(30, "vue", 2, true))))
+        // La 1.6 et la 1.7 lisent le temps et la vue : le reste est ignoré.
+        assertEquals(listOf("START", "30", "vue"), LinkCodec.encode(LinkMessage.Start(30, "vue", 2, true)).split("\t").take(3))
+        // Une 1.8 qui reçoit un ancien message n'applique aucune pénalité.
+        assertEquals(false, (LinkCodec.decode("START\t30\tvue") as LinkMessage.Start).strict)
+        assertEquals(false, (LinkCodec.decode("START\t30\tvue\t2") as LinkMessage.Start).strict)
+    }
+
+    @Test
+    fun aMissingWordCostsTheTurnButNotTheLetters() {
+        val real = guestToPlay("CHEINXX")
+        val rackBefore = real.players[guest].rack.toList()
+        val boardBefore = (0 until SIZE * SIZE).map { real.board.tile(it) }
+        val outcome = LinkReferee.receive(real, lex, guest, LinkMessage.Play(0, placements(real.board, fr, 7, 5, "CHEIN")), strict = true)
+        assertEquals(LinkOutcome.Applied, outcome)
+        assertEquals(1, real.history.size)
+        val turn = real.history[0]
+        assertEquals(TurnType.PASS, turn.type)
+        assertEquals(guest, turn.player)
+        assertEquals(listOf("CHEIN"), turn.words)
+        assertTrue(turn.placements.isEmpty())
+        assertEquals(0, turn.score)
+        assertEquals(0, real.players[guest].score)
+        assertEquals(rackBefore, real.players[guest].rack)
+        assertEquals(boardBefore, (0 until SIZE * SIZE).map { real.board.tile(it) })
+        assertEquals(host, real.current)
+        assertEquals(1, real.scoreless)
+        // Le tour perdu se sauvegarde, se relit et se raconte identiquement (le plateau rejoué n'a pas le mot).
+        val again = requireNotNull(SaveCodec.decode(SaveCodec.encode(real)))
+        assertEquals(real.history, again.history)
+        assertTrue((0 until SIZE * SIZE).all { real.boardBefore(1).isEmpty(it) })
+        // Les autres joueurs voient le mot refusé dans leur vue.
+        val seen = requireNotNull(LinkMirror.adopt(SaveCodec.encodeFor(real, host), host, 0L))
+        assertEquals(listOf("CHEIN"), seen.history[0].words)
+    }
+
+    @Test
+    fun withoutTheStrictRuleAMissingWordIsStillJustRefused() {
+        val real = guestToPlay("CHEINXX")
+        val before = SaveCodec.encode(real)
+        assertEquals(
+            LinkOutcome.Refused("Mot non reconnu : CHEIN"),
+            LinkReferee.receive(real, lex, guest, LinkMessage.Play(0, placements(real.board, fr, 7, 5, "CHEIN"))),
+        )
+        assertEquals(before, SaveCodec.encode(real))
+    }
+
+    @Test
+    fun theStrictRuleOnlyPunishesWordsThatDoNotExist() {
+        val real = guestToPlay("CHEINXX")
+        val before = SaveCodec.encode(real)
+        // Un placement contraire aux règles (loin de l'étoile) reste refusé sans pénalité.
+        val away = LinkReferee.receive(real, lex, guest, LinkMessage.Play(0, placements(real.board, fr, 1, 1, "CHEIN")), strict = true)
+        assertEquals(LinkOutcome.Refused(RuleError.MUST_COVER_CENTER.message), away)
+        assertEquals(before, SaveCodec.encode(real))
+        // Un vrai mot se joue normalement et marque.
+        val good = guestToPlay("CHIENXX")
+        assertEquals(LinkOutcome.Applied, LinkReferee.receive(good, lex, guest, LinkMessage.Play(0, placements(good.board, fr, 7, 5, "CHIEN")), strict = true))
+        assertEquals(TurnType.PLAY, good.history[0].type)
+        assertTrue(good.players[guest].score > 0)
+    }
+
+    @Test
+    fun consecutiveMissingWordsEventuallyEndTheGameLikePasses() {
+        val real = guestToPlay("CHEINXX")
+        var turns = 0
+        while (!real.isOver && turns++ < 20) {
+            real.players[real.current].rack.clear()
+            real.players[real.current].rack.addAll(rack(fr, "CHEINXX"))
+            val seat = real.current
+            if (seat == host) real.penalize(listOf("CHEIN")) else {
+                assertEquals(LinkOutcome.Applied, LinkReferee.receive(real, lex, seat, LinkMessage.Play(real.history.size, placements(real.board, fr, 7, 5, "CHEIN")), strict = true))
+            }
+        }
+        assertTrue(real.isOver)
+        assertEquals(EndReason.SCORELESS, real.endReason)
+        assertTrue(real.history.all { it.type == TurnType.PASS })
     }
 }

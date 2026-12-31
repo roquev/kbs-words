@@ -35,6 +35,10 @@ data class Settings(
     val celebrate: Boolean = true,
     /** Durée par tour en secondes, 0 = sans chronomètre. */
     val turnSeconds: Int = 0,
+    /** Règle choisie au lancement d'une partie : un mot qui n'existe pas fait perdre le tour (0 point). */
+    val strictWords: Boolean = false,
+    /** Entre téléphones : conseil « il y avait mieux » après son propre mot, choisi sur chaque téléphone (éteint au départ). */
+    val linkCoach: Boolean = false,
     val activeProfile: Long = 0,
     /** Écran de lancement animé. */
     val splash: Boolean = true,
@@ -61,6 +65,8 @@ class SettingsStore(private val context: Context) {
         val coach = booleanPreferencesKey("coach")
         val celebrate = booleanPreferencesKey("celebrate")
         val turnSeconds = intPreferencesKey("turnSeconds")
+        val strictWords = booleanPreferencesKey("strictWords")
+        val linkCoach = booleanPreferencesKey("linkCoach")
         val activeProfile = longPreferencesKey("activeProfile")
         val splash = booleanPreferencesKey("splash")
         val board = stringPreferencesKey("board")
@@ -85,6 +91,8 @@ class SettingsStore(private val context: Context) {
             coach = p[Keys.coach] ?: d.coach,
             celebrate = p[Keys.celebrate] ?: d.celebrate,
             turnSeconds = p[Keys.turnSeconds] ?: d.turnSeconds,
+            strictWords = p[Keys.strictWords] ?: d.strictWords,
+            linkCoach = p[Keys.linkCoach] ?: d.linkCoach,
             activeProfile = p[Keys.activeProfile] ?: d.activeProfile,
             splash = p[Keys.splash] ?: d.splash,
             board = p[Keys.board] ?: d.board,
@@ -112,6 +120,8 @@ class SettingsStore(private val context: Context) {
             p[Keys.coach] = s.coach
             p[Keys.celebrate] = s.celebrate
             p[Keys.turnSeconds] = s.turnSeconds
+            p[Keys.strictWords] = s.strictWords
+            p[Keys.linkCoach] = s.linkCoach
             p[Keys.activeProfile] = s.activeProfile
             p[Keys.splash] = s.splash
             p[Keys.board] = s.board

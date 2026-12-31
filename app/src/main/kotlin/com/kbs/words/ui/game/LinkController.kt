@@ -33,7 +33,7 @@ const val LINK_MODE = "BLUETOOTH"
 enum class LinkState { IDLE, WAITING, CONNECTING, CONNECTED, LOST }
 
 /** Ce que l'hôte a choisi pour la partie. */
-data class HostOptions(val language: Language, val turnSeconds: Int)
+data class HostOptions(val language: Language, val turnSeconds: Int, val strictWords: Boolean = false)
 
 /** Une ligne de la salle d'attente : un joueur et s'il est là. */
 data class RosterLine(val name: String, val presence: LinkRoom.Presence = LinkRoom.Presence.HERE)
@@ -276,7 +276,7 @@ class LinkController(private val vm: GameViewModel, val port: BluetoothPort, pri
             wire.member = member
             r.back(member)
             clearRematch()
-            vm.viewFor(member.seat)?.let { post(wire, LinkMessage.Start(vm.turnSecondsInGame, it, member.seat)) }
+            vm.viewFor(member.seat)?.let { post(wire, LinkMessage.Start(vm.turnSecondsInGame, it, member.seat, vm.strict)) }
             announce()
             refresh()
             vm.linkedChanged()
@@ -325,12 +325,12 @@ class LinkController(private val vm: GameViewModel, val port: BluetoothPort, pri
         state = LinkState.CONNECTED
         val attempt = session
         // La partie n'est annoncée aux invités qu'une fois le dictionnaire de l'hôte prêt à juger leurs coups.
-        vm.startLinked(game, chosen.turnSeconds, LinkSeat.HOST) {
+        vm.startLinked(game, chosen.turnSeconds, LinkSeat.HOST, chosen.strictWords) {
             if (attempt == session) {
                 for (w in wires.toList()) {
                     val m = w.member ?: continue
                     if (m.presence == LinkRoom.Presence.HERE) {
-                        vm.viewFor(m.seat)?.let { post(w, LinkMessage.Start(chosen.turnSeconds, it, m.seat)) }
+                        vm.viewFor(m.seat)?.let { post(w, LinkMessage.Start(chosen.turnSeconds, it, m.seat, chosen.strictWords)) }
                     }
                 }
                 announce()
@@ -643,7 +643,7 @@ class LinkController(private val vm: GameViewModel, val port: BluetoothPort, pri
         inGame = true
         notice = ""
         roster = emptyList()
-        vm.startLinked(game, start.turnSeconds, mySeat) { started++ }
+        vm.startLinked(game, start.turnSeconds, mySeat, start.strict) { started++ }
     }
 
     /** Invité : l'hôte a joué, ou répond à la demande de l'invité. */

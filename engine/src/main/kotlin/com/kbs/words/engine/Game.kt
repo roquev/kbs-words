@@ -97,6 +97,18 @@ class Game(
         afterTurn()
     }
 
+    /**
+     * Règle « mot inexistant = tour perdu » : le joueur qui a la main a proposé un mot qui n'existe pas. Rien n'est
+     * posé, ses lettres restent au chevalet, il marque 0 point et la main passe. Le tour est noté comme un tour
+     * passé, avec les mots refusés pour que tout le monde puisse le raconter.
+     */
+    fun penalize(rejected: List<String>) {
+        check(!isOver) { "La partie est terminée" }
+        history.add(TurnRecord(current, TurnType.PASS, currentPlayer.rack.toList(), words = rejected))
+        scoreless++
+        afterTurn()
+    }
+
     /** Abandon : la partie s'arrête et le joueur courant ne peut pas la gagner. */
     fun resign() {
         if (isOver) return

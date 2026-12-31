@@ -281,7 +281,7 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             if (proposal != null) {
                 FrameButton(
                     "Ne plus proposer",
-                    { app.update { it.copy(coach = false) }; vm.closeCoach() },
+                    { app.update { if (vm.linked) it.copy(linkCoach = false) else it.copy(coach = false) }; vm.closeCoach() },
                     Modifier.fillMaxWidth(),
                 )
             }

@@ -60,6 +60,8 @@ data class MatchSetup(
     val tournamentId: Long = 0,
     val matchId: Int = -1,
     val challengeId: String = "",
+    /** Règle « mot inexistant = tour perdu » (0 point) ; sinon le mot est simplement refusé et on rejoue. */
+    val strictWords: Boolean = false,
 )
 
 data class MatchResult(
@@ -127,6 +129,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val linked: Boolean get() = seat >= 0
     val over: Boolean get() = game?.isOver == true
     val turnSecondsInGame: Int get() = turnSeconds
+
+    /** Règle de cette partie : un mot qui n'existe pas fait perdre le tour et marque 0 point. */
+    var strict = false
+        private set
 
     /** Partie Bluetooth déjà enregistrée : elle ne l'est pas deux fois après une coupure. */
     private var recordedLink = ""
@@ -198,6 +204,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     /** Le Génie ne s'exprime jamais dans les parties disputées entre joueurs. */
     val hintsAllowed: Boolean get() = settings.aids && (mode == "SOLO" || mode == "TRAINING")
 
+    /**
+     * Conseil « il y avait mieux » après son propre mot. Hors Bluetooth, il suit les aides et le réglage habituel.
+     * Entre téléphones, il n'existe que si le joueur l'a demandé pour son téléphone (éteint au départ) : les autres
+     * joueurs n'en voient rien.
+     */
+    private val coachWanted: Boolean get() = if (linked) settings.linkCoach else settings.coach && hintsAllowed
+
     val canAct: Boolean
         get() {
             val g = game ?: return false
@@ -247,6 +260,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         loading = true
         mode = setup.mode
         turnSeconds = setup.turnSeconds
+        strict = setup.strictWords
         tournamentId = setup.tournamentId
         matchId = setup.matchId
         challengeId = setup.challengeId
@@ -283,13 +297,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             mode = context.optString("mode", "SOLO")
             turnSeconds = context.optInt("turnSeconds", 0)
+            strict = context.optBoolean("strict", false)
             tournamentId = context.optLong("tournamentId", 0)
             matchId = context.optInt("matchId", -1)
             challengeId = context.optString("challengeId", "")
             lastSetup = if (mode == "TOURNAMENT") {
                 null
             } else {
-                MatchSetup(mode, g.language, g.players.map { PlayerState(it.name, it.aiLevel, it.profileId) }, turnSeconds, challengeId = challengeId)
+                MatchSetup(mode, g.language, g.players.map { PlayerState(it.name, it.aiLevel, it.profileId) }, turnSeconds, challengeId = challengeId, strictWords = strict)
             }
             lexicon = app.lexicons.get(g.language)
             lastCells = g.history.lastOrNull { it.type == TurnType.PLAY }?.placements?.map { it.cell }?.toSet() ?: emptySet()
@@ -310,6 +325,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         hintBusy = false
         version++
         if (g.isOver) {
+            // Un conseil encore à l'écran ne survit pas à la fin de la partie.
+            coachJob?.cancel()
+            coaching = false
+            coach = null
             finish(g)
             return
         }
@@ -445,7 +464,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (linked && seat != LinkSeat.HOST) {
             // L'invité vérifie d'abord avec son dictionnaire, puis demande à l'hôte, qui joue et répond.
             val local = g.check(placements, lex)
-            if (!local.ok) {
+            // Règle stricte : un mot inexistant est quand même envoyé, l'hôte fait perdre le tour.
+            if (!local.ok && !(strict && local.error == RuleError.INVALID_WORD)) {
                 val invalid = local.words.filter { !it.valid }.joinToString(", ") { it.text(g.language) }
                 message = if (local.error == RuleError.INVALID_WORD) "Mot non reconnu : $invalid" else local.error.message
                 app.sounds.play(Sound.INVALID)
@@ -463,6 +483,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val check = g.play(placements, lex)
         if (!check.ok) {
             val invalid = check.words.filter { !it.valid }.joinToString(", ") { it.text(g.language) }
+            if (strict && check.error == RuleError.INVALID_WORD) {
+                loseTurn(g, name, check.words.filter { !it.valid }.map { it.text(g.language) })
+                return
+            }
             message = if (check.error == RuleError.INVALID_WORD) "Mot non reconnu : $invalid" else check.error.message
             app.sounds.play(Sound.INVALID)
             return
@@ -478,7 +502,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         save()
         if (linked) link.publish()
         val next: () -> Unit = {
-            if (settings.coach && hintsAllowed && !g.isOver) propose(g, lex, before, rack, check) else beginTurn()
+            if (coachWanted && !g.isOver) propose(g, lex, before, rack, check.words.firstOrNull()?.text(g.language) ?: "", check.score) else beginTurn()
         }
         if (great && settings.celebrate) {
             freeze(g)
@@ -510,18 +534,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /** Cherche s'il y avait mieux que le mot validé ; l'adversaire attend la fermeture. */
-    private fun propose(g: Game, lex: Lexicon, before: Board, rack: List<Int>, check: MoveCheck) {
+    private fun propose(g: Game, lex: Lexicon, before: Board, rack: List<Int>, played: String, playedScore: Int) {
         coaching = true
         freeze(g)
         coachJob = viewModelScope.launch {
             val found = withContext(Dispatchers.Default) {
                 val genius = Genius(lex, g.language)
-                val played = check.words.firstOrNull()?.text(g.language) ?: ""
-                val best = genius.better(before, rack, check.score) ?: return@withContext Coach(played, check.score)
+                val best = genius.better(before, rack, playedScore) ?: return@withContext Coach(played, playedScore)
                 val main = g.language.decode(best.mainWord(before))
                 Coach(
                     played = played,
-                    playedScore = check.score,
+                    playedScore = playedScore,
                     word = main,
                     score = best.score,
                     board = before,
@@ -559,6 +582,18 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         lastEvent = "$name échange ${tiles.size} lettre(s)."
         lastCells = emptySet()
         app.sounds.play(Sound.SHUFFLE)
+        save()
+        if (linked) link.publish()
+        beginTurn()
+    }
+
+    /** Règle stricte : le mot n'existe pas, le tour est perdu et la main passe, sans aucun point. */
+    private fun loseTurn(g: Game, name: String, rejected: List<String>) {
+        placer.recallAll()
+        g.penalize(rejected)
+        lastEvent = "$name a proposé ${rejected.joinToString(", ")} : ce mot n'existe pas, tour perdu (0 point)."
+        lastCells = emptySet()
+        app.sounds.play(Sound.INVALID)
         save()
         if (linked) link.publish()
         beginTurn()
@@ -673,7 +708,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
      * Ouvre (ou rouvre après une coupure) une partie entre téléphones. [ready] est appelé quand le dictionnaire
      * est chargé, donc quand ce téléphone sait juger un mot.
      */
-    fun startLinked(g: Game, turnSeconds: Int, mine: Int, ready: () -> Unit) {
+    fun startLinked(g: Game, turnSeconds: Int, mine: Int, strictWords: Boolean, ready: () -> Unit) {
         // Une partie finie et déjà enregistrée n'est pas rouverte après une coupure.
         if (g.isOver && linked && game != null && recordedLink == linkKey(g)) {
             ready()
@@ -682,6 +717,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         reset()
         mode = LINK_MODE
         this.turnSeconds = turnSeconds
+        strict = strictWords
         tournamentId = 0
         matchId = -1
         challengeId = ""
@@ -729,7 +765,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (!linked || seat != LinkSeat.HOST || g == null || lex == null) return LinkOutcome.OutOfStep
         val turns = g.history.size
         val outcome = try {
-            LinkReferee.receive(g, lex, from, message)
+            LinkReferee.receive(g, lex, from, message, strict)
         } catch (e: RuntimeException) {
             LinkOutcome.OutOfStep
         }
@@ -762,8 +798,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         } else if (fresh.isOver && old?.isOver != true && fresh.endReason == EndReason.RESIGNED && fresh.resigned in fresh.players.indices) {
             lastEvent = "${fresh.players[fresh.resigned].name} abandonne."
         }
-        if (answer && grew && last != null && last.player == seat && last.type == TurnType.PLAY && isGreat(last) && settings.celebrate) {
-            celebrate(fresh, last)
+        val mine = answer && grew && last != null && last.player == seat && last.type == TurnType.PLAY
+        val lex = lexicon
+        // Conseil demandé sur ce téléphone : le plateau et le chevalet d'avant ce tour se retrouvent dans l'historique.
+        val advise: () -> Unit = {
+            if (mine && last != null && lex != null && settings.linkCoach && !fresh.isOver) {
+                propose(fresh, lex, fresh.boardBefore(fresh.history.size - 1), last.rackBefore, last.words.firstOrNull() ?: "", last.score)
+            } else {
+                beginTurn()
+            }
+        }
+        if (mine && last != null && isGreat(last) && settings.celebrate) {
+            celebrate(fresh, last, advise)
+        } else if (mine && last != null && settings.linkCoach && lex != null && !fresh.isOver) {
+            advise()
         } else if (feat != null) {
             version++
         } else {
@@ -815,17 +863,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             TurnType.PASS -> {
                 lastCells = emptySet()
-                lastEvent = "$name passe son tour."
+                if (turn.words.isEmpty()) {
+                    lastEvent = "$name passe son tour."
+                } else {
+                    lastEvent = "$name a proposé ${turn.words.joinToString(", ")} : ce mot n'existe pas, tour perdu (0 point)."
+                    app.sounds.play(Sound.INVALID)
+                }
             }
         }
     }
 
     /** La fête d'un beau coup de l'invité, une fois que l'hôte a confirmé le mot. */
-    private fun celebrate(g: Game, turn: TurnRecord) {
+    private fun celebrate(g: Game, turn: TurnRecord, then: () -> Unit) {
         freeze(g)
         viewport.scale = 1f
         viewport.offset = androidx.compose.ui.geometry.Offset.Zero
-        afterFeat = { beginTurn() }
+        afterFeat = then
         feat = Feat(g.players[turn.player].name, turn.words.firstOrNull() ?: "", turn.score, turn.placements.size == RACK_SIZE)
     }
 
@@ -843,6 +896,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val context = JSONObject()
             .put("mode", mode)
             .put("turnSeconds", turnSeconds)
+            .put("strict", strict)
             .put("tournamentId", tournamentId)
             .put("matchId", matchId)
             .put("challengeId", challengeId)
