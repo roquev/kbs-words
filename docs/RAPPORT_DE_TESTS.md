@@ -23,9 +23,15 @@ du mot inexistant.
 - Construction GitHub : l'application compile et `lintRelease` réussit ; signature identique aux versions
   précédentes (certificat 53a78b68…ab706f, vérifiée sur le fichier publié) ; permissions : Bluetooth (BLUETOOTH
   jusqu'à Android 11, BLUETOOTH_CONNECT), pas d'accès Internet.
-- Parcours sur téléphones virtuels (`tools/smoke_test.py`), construction publiée 53020409603 : Android 7, 9, 11 et 15
-  tous sans problème. Sur des constructions du même code, Android 7, 9, 11 et 15 : 0 problème (66 à 70 captures
-  chacun) à deux reprises dans l'après-midi.
+- Parcours sur téléphones virtuels (`tools/smoke_test.py`), construction publiée 53020409603 :
+
+| Émulateur | Captures | Problèmes |
+|---|---|---|
+| Android 7 (API 24) | 68 | 0 |
+| Android 9 (API 28) | 66 | 0 |
+| Android 11 (API 30) | 68 | 0 |
+| Android 15 (API 35) | 68 | 0 (3e réussite sur 12 tentatives, voir plus bas) |
+
 - Bluetooth à 3 téléphones virtuels (`tools/table_test.py`, build 52994211894) : association, salle d'attente,
   « Commencer la partie à 3 », 6 tours à tour de rôle avec mêmes scores et même sac sur les trois téléphones, un
   invité tué puis revenu (absence vue par les deux autres, retour, partie reprise), départ de l'hôte vu par les deux
@@ -43,11 +49,13 @@ du mot inexistant.
 - Essai à 3 téléphones, 2e exécution, et essai à 2 téléphones, 1re et 2e exécutions : un des téléphones virtuels s'est
   figé (captures vides, journal arrêté, sans plantage de l'application). Même nature de défaut que celui d'Android 15
   ci-dessous ; ils ont réussi à l'exécution suivante avec les mêmes fichiers.
-- Android 15 : l'émulateur s'est figé à l'étape du dictionnaire (ouverture du clavier) à 9 reprises sur 11 sur ces
-  constructions, de façon répétée dans l'après-midi (aussi sur le code qui avait déjà passé le matin) ; il n'a
-  réussi qu'à certaines exécutions. Le journal ne montre ni plantage ni « ANR » de l'application. C'est le même défaut
-  que sur 1.3.0, 1.6.0 et 1.7.0 ; il n'est pas corrigé. Pour passer la barrière « 4 émulateurs verts », trois
-  constructions identiques ont été lancées en parallèle : une seule a eu les 4 verts et a publié l'APK.
+- Android 15 : l'émulateur s'est figé dans 9 tentatives sur 12 ce jour-là (3 réussites : deux constructions de la
+  branche en début d'après-midi et la construction publiée). Le gel survient à des étapes variées, le plus souvent au
+  dictionnaire (ouverture du clavier) : les étapes suivantes échouent alors toutes (« élément absent ») et la
+  commande de journal ne répond plus. Le journal ne montre ni plantage ni « ANR » de l'application, et un code
+  identique, déjà passé plus tôt, a ensuite échoué aussi. C'est le même défaut que sur 1.3.0, 1.6.0 et 1.7.0 ; il
+  n'est pas corrigé. Pour passer la barrière « 4 émulateurs verts », trois constructions identiques ont été lancées
+  en parallèle : une seule a eu les 4 verts et a publié l'APK.
 - Android 9 : une exécution a eu 1 problème (« l'explication du coup est incomplète » à l'étape des Grands
   Maîtres, la fenêtre d'analyse n'était pas encore affichée à la capture) ; cette exécution n'a pas été retenue.
 
