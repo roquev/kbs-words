@@ -1,0 +1,219 @@
+15:30:18
+Mem:           15982        8836         210          47        7326        7145
+   3041 4066572 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4101740 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:30:33
+Mem:           15982        8866         234          47        7272        7115
+   3041 4076672 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4102068 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:30:48
+Mem:           15982        8908         222          47        7243        7073
+   3041 4116400 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4102616 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:31:03
+Mem:           15982        8930         164          47        7278        7051
+   3041 4116404 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4122788 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:31:18
+Mem:           15982        8931         217          47        7225        7050
+   3041 4116524 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4127748 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:31:33
+Mem:           15982        8932         210          47        7230        7049
+   3041 4116544 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4127760 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:31:48
+Mem:           15982        8938         180          47        7254        7043
+   3041 4116544 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4127808 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:32:04
+Mem:           15982        8937         174          47        7261        7044
+   3041 4116936 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4128064 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:32:19
+Mem:           15982        8942         228          47        7202        7039
+   3041 4116960 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4127996 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:32:34
+Mem:           15982        8980         266          47        7127        7001
+   3041 4117048 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4151364 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:32:49
+Mem:           15982        9045         257          47        7071        6936
+   3041 4177936 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4181236 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:33:04
+Mem:           15982        9043         250          47        7079        6938
+   3041 4180104 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4182628 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:33:19
+Mem:           15982        9148         239          47        6985        6833
+   3041 4233336 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4232596 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:33:34
+Mem:           15982        9166         174          47        7033        6815
+   3041 4245712 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4232632 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:33:49
+Mem:           15982        9165         269          47        6938        6816
+   3041 4245732 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4241844 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:34:04
+Mem:           15982        9167         265          47        6941        6814
+   3041 4245836 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4241752 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:34:19
+Mem:           15982        9169         261          47        6942        6812
+   3041 4245836 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4241680 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:34:34
+Mem:           15982        9227         196          47        6950        6754
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261368 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:34:49
+Mem:           15982        9226         196          47        6951        6755
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261376 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:35:04
+Mem:           15982        9232         188          48        6953        6749
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261400 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:35:19
+Mem:           15982        9232         187          48        6954        6749
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261420 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:35:34
+Mem:           15982        9244         173          48        6956        6737
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261264 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:35:49
+Mem:           15982        9245         170          48        6958        6736
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261268 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:36:04
+Mem:           15982        9245         169          48        6959        6736
+   3041 4255708 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4260976 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:36:19
+Mem:           15982        9245         168          48        6960        6736
+   3041 4255728 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4260952 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:36:34
+Mem:           15982        9236         283          48        6854        6745
+   3041 4255728 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4260968 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:36:49
+Mem:           15982        9237         280          48        6856        6744
+   3041 4255728 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4260968 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:37:04
+Mem:           15982        9237         279          48        6857        6744
+   3041 4255728 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261004 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:37:19
+Mem:           15982        9244         272          48        6857        6737
+   3041 4255728 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261400 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:37:34
+Mem:           15982        9245         270          48        6858        6736
+   3041 4255736 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261176 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:37:49
+Mem:           15982        9245         270          48        6858        6736
+   3041 4255736 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261044 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:38:04
+Mem:           15982        9251         264          48        6858        6730
+   3041 4255736 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261088 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:38:19
+Mem:           15982        9251         263          48        6859        6730
+   3041 4255736 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261088 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:38:34
+Mem:           15982        9247         265          48        6861        6734
+   3041 4255736 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4261348 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:38:49
+Mem:           15982        9262         250          48        6862        6719
+   3041 4255712 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4278972 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:39:04
+Mem:           15982        9290         211          48        6872        6691
+   3041 4255712 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4278992 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:39:19
+Mem:           15982        9284         213          48        6876        6697
+   3041 4255712 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4285312 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:39:34
+Mem:           15982        9284         213          48        6876        6697
+   3041 4255676 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4285324 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:39:49
+Mem:           15982        9283         212          48        6878        6698
+   3041 4255624 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4285340 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:40:04
+Mem:           15982        9276         219          48        6879        6705
+   3041 4255640 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4285348 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:40:19
+Mem:           15982        9275         216          48        6882        6706
+   3041 4255660 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4285372 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:40:34
+Mem:           15982        9342         250         149        6883        6639
+   3041 4255716 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4389736 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:40:49
+Mem:           15982        9375         214         160        6897        6606
+   3041 4255664 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4400904 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:41:04
+Mem:           15982        9349         189         160        6948        6632
+   3041 4255664 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4400904 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:41:19
+Mem:           15982        9337         169         160        6969        6644
+   3041 4255608 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+   3042 4400904 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:41:34
+Mem:           15982        5122        8484          48        2750       10859
+   3041 4255776 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:41:49
+Mem:           15982        5123        8483          48        2750       10858
+   3041 4255400 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:42:04
+Mem:           15982        5122        8482          48        2752       10859
+   3041 4255364 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:42:19
+Mem:           15982        5122        8481          48        2754       10859
+   3041 4255328 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:42:34
+Mem:           15982        5121        8480          48        2756       10860
+   3041 4255328 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:42:49
+Mem:           15982        5121        8480          48        2756       10860
+   3041 4255476 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:43:04
+Mem:           15982        5121        8480          48        2756       10860
+   3041 4255304 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:43:20
+Mem:           15982        5122        8479          48        2756       10859
+   3041 4255328 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:43:35
+Mem:           15982        5120        8480          48        2757       10861
+   3041 4255304 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:43:50
+Mem:           15982        5120        8480          49        2758       10861
+   3041 4255412 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:44:05
+Mem:           15982        5120        8480          49        2758       10861
+   3041 4255304 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:44:20
+Mem:           15982        5121        8479          49        2758       10860
+   3041 4255448 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
+15:44:35
+Mem:           15982        5120        8479          49        2758       10861
+   3041 4255304 /usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/
