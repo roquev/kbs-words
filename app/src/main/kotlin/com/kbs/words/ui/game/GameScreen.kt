@@ -217,7 +217,10 @@ fun GameScreen(app: AppViewModel, vm: GameViewModel) {
             vm.coaching -> "Le Génie compare votre mot…"
             vm.message.isNotEmpty() -> vm.message
             vm.linked && vm.link.awaiting -> "Envoi à ${vm.link.others}…"
-            vm.linked && !game.isOver && game.current != vm.seat -> "${game.currentPlayer.name} réfléchit…"
+            // À 3 ou 4 téléphones, celui qui n'est pas le suivant doit quand même savoir ce que le précédent a fait.
+            vm.linked && !game.isOver && game.current != vm.seat ->
+                if (game.players.size > 2 && vm.lastEvent.isNotEmpty()) "${vm.lastEvent}\n${game.currentPlayer.name} réfléchit…"
+                else "${game.currentPlayer.name} réfléchit…"
             // Le temps écoulé reste lisible pendant que l'ordinateur réfléchit à sa réponse.
             vm.thinking && vm.lastEvent.startsWith("Temps écoulé") -> vm.lastEvent
             vm.spectating && vm.paused -> "En pause. « Pourquoi ? » explique le dernier coup."

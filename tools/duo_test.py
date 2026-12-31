@@ -409,7 +409,7 @@ def play_word(mover, other, label):
     after = same_state(label)
     if after and before and sum(s for _, s in after) <= sum(s for _, s in before):
         failures.append(f"{label} : aucun point marqué ({before} -> {after})")
-    expect(other, "joue", f"{label} : l'adversaire voit le coup", 20, scrolls=False)
+    expect(other, "(+", f"{label} : l'adversaire voit le coup", 20, scrolls=False)
     shot(mover, f"{label}_mover")
     shot(other, f"{label}_autre")
     return True

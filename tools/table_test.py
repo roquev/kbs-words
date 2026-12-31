@@ -93,7 +93,8 @@ def one_turn(label, want_word=True):
         d.tap(mover, "Passer", scrolls=0)
         d.tap(mover, "Passer", scrolls=0)
     for o in others:
-        d.expect(o, "joue" if done else "passe son tour", f"{label} : {d.NAME[o]} voit le coup", 30, scrolls=False)
+        # « (+ » ne se trouve que dans l'annonce d'un mot joué (« X joue MOT (+6) ») : « joue » seul se lit aussi dans « Joueur ».
+        d.expect(o, "(+" if done else "passe son tour", f"{label} : {d.NAME[o]} voit le coup", 30, scrolls=False)
     same_table(label)
     d.shot(mover, f"{label}_mover")
     return True
